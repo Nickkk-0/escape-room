@@ -1,0 +1,347 @@
+/* Simplified Visual Puzzle Controls */
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.panel-telemetry-readout {
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.readout-cell-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.readout-cell-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.panel-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.panel-box {
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hull);
+  border: 1px solid var(--seam-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel-box h3 {
+  font-size: 14.5px;
+}
+
+/* Colored Wires & Clue Pills */
+.clue-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.clue-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0b0f14;
+}
+
+.wire-bar {
+  width: 100%;
+  height: 22px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  color: #0b0f14;
+}
+
+.wire-red { background: #ef5350; color: #fff; }
+.wire-blue { background: #3b9eff; color: #fff; }
+.wire-green { background: #2ec47a; color: #08120c; }
+.wire-yellow { background: #f0b232; color: #120d05; }
+
+.fuse-rack {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fuse-slot {
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.fuse-slot-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.rocker-switch {
+  min-width: 72px;
+  height: 36px;
+  border-radius: 4px;
+  border: 1px solid var(--seam-strong);
+  background: #141a21;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.rocker-switch.up {
+  background: var(--amber-dim);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+/* Air Tank Visual Meter Bars */
+.valve-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.valve-unit {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.tank-meter {
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 4px;
+  background: #06090c;
+  border: 1px solid var(--seam-subtle);
+}
+
+.tank-bar {
+  display: block;
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.valve-dial-val {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.valve-btns {
+  display: flex;
+  gap: 6px;
+}
+
+/* Radio Wave Scope */
+.scope-screen {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background: #050a0d;
+  border: 1px solid var(--seam-strong);
+  padding: 8px;
+}
+
+.scope-screen svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.slider-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+input[type="range"].hw-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg-well);
+  border: 1px solid var(--seam-strong);
+  outline: none;
+}
+
+input[type="range"].hw-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--amber);
+  border: 1px solid #ffe0a8;
+  cursor: pointer;
+}
+
+/* Star Chart */
+.starchart-box {
+  border-radius: var(--radius-sm);
+  background: #04070b;
+  border: 1px solid var(--seam-strong);
+  overflow: hidden;
+}
+
+.starchart-box svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.star-node {
+  cursor: pointer;
+}
+
+/* Main Computer Switches & Lights */
+.logic-switch-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.logic-switch-btn {
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--seam-strong);
+  background: var(--bg-well);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.logic-switch-btn.on {
+  background: var(--teal-dim);
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.relay-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.relay-indicator {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(224, 79, 79, 0.1);
+  border: 1px solid rgba(224, 79, 79, 0.35);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.relay-indicator.active {
+  border-color: var(--teal-soft);
+  background: var(--teal-dim);
+}
+
+/* Launch Pads */
+.pod-consoles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pod-console-card {
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pod-console-card.armed {
+  border-color: var(--teal);
+  background: var(--teal-dim);
+}
+
+.hint-subsystem {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hull);
+  border: 1px solid var(--seam-subtle);
+  margin-bottom: 10px;
+}
+
+.hint-tier-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-well);
+  border-left: 2px solid var(--amber);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .panel-split,
+  .fuse-rack,
+  .valve-grid,
+  .logic-switch-row,
+  .relay-row,
+  .pod-consoles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .panel-split,
+  .valve-grid,
+  .relay-row,
+  .pod-consoles-grid {
+    grid-template-columns: 1fr;
+  }
+}
