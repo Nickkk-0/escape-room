@@ -1,0 +1,294 @@
+/* Multi-Room Arcade Hub */
+.hub-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+}
+
+.hub-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--seam-subtle);
+  margin-bottom: 32px;
+}
+
+.brand-mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-emblem {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--seam-strong);
+  display: grid;
+  place-items: center;
+  color: var(--amber);
+}
+
+.brand-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.hub-hero {
+  display: grid;
+  grid-template-columns: 1.3fr 0.9fr;
+  gap: 28px;
+  align-items: center;
+  margin-bottom: 36px;
+}
+
+.hub-kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--amber);
+  margin-bottom: 10px;
+}
+
+.hub-hero h1 {
+  font-size: clamp(30px, 4.4vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  margin-bottom: 14px;
+}
+
+.hub-lead {
+  font-size: 16px;
+  color: var(--text-secondary);
+  max-width: 58ch;
+  margin-bottom: 22px;
+}
+
+.hub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.join-box {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.join-box-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.join-box h2 {
+  font-size: 16px;
+}
+
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.join-form-row {
+  display: grid;
+  grid-template-columns: 1fr 140px;
+  gap: 10px;
+}
+
+.join-code-input {
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-heading h2 {
+  font-size: 19px;
+}
+
+.section-heading span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 36px;
+}
+
+.room-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: transform var(--dur-med) var(--ease-tactile), border-color var(--dur-med) ease;
+}
+
+.room-card-playable {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+}
+
+.room-card-playable:hover {
+  border-color: var(--amber-soft);
+}
+
+.room-banner {
+  position: relative;
+  min-height: 210px;
+  background: var(--bg-well);
+  border-bottom: 1px solid var(--seam-subtle);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.room-card-playable .room-banner {
+  min-height: 290px;
+  border-bottom: none;
+  border-right: 1px solid var(--seam-subtle);
+}
+
+.room-banner svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.room-body {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.room-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.room-title {
+  font-size: 24px;
+}
+
+.room-card-locked .room-title {
+  font-size: 19px;
+}
+
+.room-desc {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.room-specs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.spec-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.spec-value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.room-card-locked {
+  opacity: 0.78;
+}
+
+.room-card-locked .room-banner {
+  min-height: 150px;
+}
+
+.hub-footer {
+  padding-top: 20px;
+  border-top: 1px solid var(--seam-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.hub-footer a {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .hub-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .room-card-playable {
+    grid-template-columns: 1fr;
+  }
+
+  .room-card-playable .room-banner {
+    min-height: 200px;
+    border-right: none;
+    border-bottom: 1px solid var(--seam-subtle);
+  }
+}
+
+@media (max-width: 680px) {
+  .rooms-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .join-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .room-specs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

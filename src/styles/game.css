@@ -1,0 +1,465 @@
+/* Full-Viewport 3D Game Stage & Floating Roblox-Style HUD */
+.world-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #060a12;
+  user-select: none;
+}
+
+.world-canvas,
+.world-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.world-canvas {
+  z-index: 1;
+}
+
+.world-overlay {
+  z-index: 2;
+  touch-action: none;
+}
+
+/* Top Floating HUD */
+.hud-floating-top {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  flex-wrap: wrap;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 16, 23, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--seam-strong);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+.hud-room-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hud-wing-pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wing-pip {
+  padding: 3px 7px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--bg-well);
+  border: 1px solid var(--seam-subtle);
+  color: var(--text-muted);
+}
+
+.wing-pip.solved {
+  background: var(--teal-dim);
+  border-color: var(--teal-soft);
+  color: var(--teal);
+}
+
+.wing-pip.unlocked {
+  background: var(--amber-dim);
+  border-color: var(--amber-soft);
+  color: var(--amber);
+}
+
+.hud-timer-digits {
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.hud-timer-digits.critical {
+  color: var(--crimson);
+}
+
+/* Center-Bottom Interact Button */
+.hud-interact-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: auto;
+}
+
+.hud-interact-btn {
+  min-height: 44px;
+  padding: 0 22px;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+/* Bottom-Left Roblox-style Chat Box */
+.hud-chat-box {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: min(330px, calc(100vw - 24px));
+  z-index: 11;
+  background: rgba(11, 16, 23, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud-chat-log {
+  max-height: 128px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.chat-line {
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.chat-line.system {
+  color: var(--teal);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chat-line.ping {
+  color: var(--crimson);
+  font-weight: 600;
+}
+
+.hud-chat-form {
+  display: flex;
+  gap: 6px;
+}
+
+.hud-chat-form .input {
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+
+.hud-quick-emotes {
+  display: flex;
+  gap: 6px;
+}
+
+/* Bottom-Right Controls & Clue Drawer Trigger */
+.hud-bottom-right {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.controls-legend {
+  padding: 6px 11px;
+  border-radius: var(--radius-xs);
+  background: rgba(11, 16, 23, 0.8);
+  border: 1px solid var(--seam-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Slide-Over Clue Card & Notes Drawer */
+.clue-drawer {
+  position: absolute;
+  top: 62px;
+  right: 12px;
+  bottom: 72px;
+  width: min(390px, calc(100vw - 24px));
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  background: rgba(16, 21, 27, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-plate);
+  overflow: hidden;
+}
+
+.clue-drawer[hidden] {
+  display: none;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--seam-subtle);
+  background: var(--bg-hull);
+}
+
+.deck-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border-bottom: 1px solid var(--seam-subtle);
+  background: var(--bg-panel);
+}
+
+.deck-tab {
+  min-height: 40px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.deck-tab.active {
+  color: var(--amber);
+  border-bottom-color: var(--amber);
+}
+
+.drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px;
+}
+
+/* Dossier & Notes Styling */
+.role-switcher-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--seam-subtle);
+}
+
+.dossier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dossier-section {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--seam-subtle);
+}
+
+.dossier-section h3 {
+  font-size: 13px;
+  color: var(--amber);
+  margin-bottom: 6px;
+}
+
+.dossier-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.dossier-table th,
+.dossier-table td {
+  text-align: left;
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.dossier-table th {
+  color: var(--text-muted);
+}
+
+.dossier-note {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.pinboard-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pin-form {
+  display: flex;
+  gap: 6px;
+}
+
+.pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pin-item {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--seam-subtle);
+}
+
+.pin-item-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.pin-item-text {
+  font-size: 13px;
+  word-break: break-word;
+}
+
+/* Mobile Touch Controls */
+.mobile-touch-controls {
+  display: none;
+}
+
+.touch-joystick-pad {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(15, 22, 30, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  position: relative;
+  touch-action: none;
+}
+
+.touch-joystick-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--amber);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Debrief Screen */
+.debrief-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 36px 20px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.debrief-hero {
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.debrief-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stat-box {
+  padding: 14px;
+}
+
+.stat-box-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.stat-box-val {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+@media (max-width: 820px) {
+  .hud-wing-pips,
+  .controls-legend,
+  .hud-interact-wrap {
+    display: none;
+  }
+
+  .hud-chat-box {
+    left: 10px;
+    bottom: 136px;
+    width: min(290px, calc(100vw - 20px));
+  }
+
+  .hud-chat-log {
+    max-height: 76px;
+  }
+
+  .mobile-touch-controls {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 12;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+
+  .mobile-touch-controls > * {
+    pointer-events: auto;
+  }
+
+  .hud-bottom-right {
+    bottom: 64px;
+    right: 12px;
+    z-index: 14;
+  }
+
+  .debrief-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

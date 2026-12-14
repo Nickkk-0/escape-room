@@ -1,0 +1,119 @@
+/**
+ * R6 Roblox-style blocky astronaut rig builder.
+ * Returns transformed primitive meshes for legs, torso, oxygen backpack, arms, helmet, and visor face.
+ */
+
+import { mat4Multiply, mat4RotateX, mat4RotateY, mat4RotateZ, mat4Scale, mat4Translate } from './math3d.js';
+
+export const ROLE_SUIT_COLORS = {
+  mechanic: [0.94, 0.70, 0.20],  // Warm Yellow
+  radio: [0.23, 0.62, 1.00],     // Sky Blue
+  plants: [0.18, 0.77, 0.48],    // Emerald Green
+  stars: [0.15, 0.78, 0.85],     // Teal
+  keys: [0.94, 0.33, 0.31],      // Coral Red
+  tech: [1.00, 0.54, 0.24],      // Bright Orange
+};
+
+export function getRoleSuitColor(roleId) {
+  return ROLE_SUIT_COLORS[roleId] || [0.85, 0.88, 0.92];
+}
+
+export function getRoleSuitHex(roleId) {
+  const map = {
+    mechanic: '#f0b232',
+    radio: '#3b9eff',
+    plants: '#2ec47a',
+    stars: '#26c6da',
+    keys: '#ef5350',
+    tech: '#ff8a3d',
+  };
+  return map[roleId] || '#d8e0e8';
+}
+
+/**
+ * Generates an array of draw items for one astronaut character:
+ * { shape: 'box' | 'cyl', matrix, color, emissive?, texture?: 'visor' }
+ */
+export function buildAstronautParts(pose, timeSec = 0) {
+  const {
+    x = 0,
+    y = 0,
+    z = 0,
+    yaw = 0,
+    walkCycle = 0,
+    speed = 0,
+    waving = false,
+    roleId = 'mechanic',
+  } = pose;
+
+  const suitColor = getRoleSuitColor(roleId);
+  const darkPants = [0.22, 0.27, 0.34];
+  const whitePack = [0.90, 0.93, 0.96];
+  const helmetShell = [0.93, 0.95, 0.98];
+  const bootTrim = [0.16, 0.19, 0.24];
+
+  const isMoving = speed > 0.15;
+  const stride = isMoving ? Math.sin(walkCycle) * 0.65 : 0;
+  const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 0.06 : Math.sin(timeSec * 2.2) * 0.015;
+
+  const root = mat4Multiply(mat4Translate(x, y + bob, z), mat4RotateY(yaw));
+  const parts = [];
+
+  const pushLocalBox = (parentMat, ox, oy, oz, sx, sy, sz, color, extra = {}) => {
+    const m = mat4Multiply(parentMat, mat4Multiply(mat4Translate(ox, oy, oz), mat4Scale(sx, sy, sz)));
+    parts.push({ shape: 'box', matrix: m, color, ...extra });
+  };
+
+  // Ground shadow disc (stays flat at y=0.02 regardless of jump height)
+  const shadowMat = mat4Multiply(
+    mat4Translate(x, 0.02, z),
+    mat4Scale(Math.max(0.55, 0.95 - y * 0.2), 0.02, Math.max(0.55, 0.95 - y * 0.2)),
+  );
+  parts.push({ shape: 'cyl', matrix: shadowMat, color: [0.02, 0.03, 0.05], unlit: true });
+
+  // Left Leg (pivots around hip y = 0.72)
+  const leftHip = mat4Multiply(root, mat4Multiply(mat4Translate(-0.22, 0.72, 0), mat4RotateX(stride)));
+  pushLocalBox(leftHip, 0, -0.36, 0, 0.36, 0.72, 0.40, darkPants);
+  pushLocalBox(leftHip, 0, -0.66, 0.04, 0.38, 0.14, 0.46, bootTrim);
+
+  // Right Leg
+  const rightHip = mat4Multiply(root, mat4Multiply(mat4Translate(0.22, 0.72, 0), mat4RotateX(-stride)));
+  pushLocalBox(rightHip, 0, -0.36, 0, 0.36, 0.72, 0.40, darkPants);
+  pushLocalBox(rightHip, 0, -0.66, 0.04, 0.38, 0.14, 0.46, bootTrim);
+
+  // Blocky Torso (center y = 1.14)
+  pushLocalBox(root, 0, 1.14, 0, 0.84, 0.82, 0.46, suitColor);
+  // Chest life-support badge (faces -Z forward)
+  pushLocalBox(root, 0, 1.20, -0.24, 0.36, 0.24, 0.04, whitePack);
+  pushLocalBox(root, 0.09, 1.21, -0.26, 0.08, 0.08, 0.03, [0.18, 0.90, 0.78], { emissive: 0.7 });
+
+  // White Oxygen Backpack (on +Z back)
+  pushLocalBox(root, 0, 1.16, 0.34, 0.62, 0.64, 0.24, whitePack);
+  pushLocalBox(root, -0.16, 1.20, 0.47, 0.16, 0.46, 0.08, [0.76, 0.82, 0.88]);
+  pushLocalBox(root, 0.16, 1.20, 0.47, 0.16, 0.46, 0.08, [0.76, 0.82, 0.88]);
+
+  // Left Arm (pivots around shoulder y = 1.48)
+  const leftShoulder = mat4Multiply(root, mat4Multiply(mat4Translate(-0.62, 1.48, 0), mat4RotateX(-stride * 0.9)));
+  pushLocalBox(leftShoulder, 0, -0.34, 0, 0.32, 0.74, 0.36, suitColor);
+  pushLocalBox(leftShoulder, 0, -0.68, 0, 0.30, 0.14, 0.34, whitePack);
+
+  // Right Arm (waves overhead if waving === true!)
+  let rightArmBase = mat4Multiply(root, mat4Translate(0.62, 1.48, 0));
+  if (waving) {
+    const waveTilt = -2.45 + Math.sin(timeSec * 12) * 0.38;
+    rightArmBase = mat4Multiply(rightArmBase, mat4RotateZ(waveTilt));
+  } else {
+    rightArmBase = mat4Multiply(rightArmBase, mat4RotateX(stride * 0.9));
+  }
+  pushLocalBox(rightArmBase, 0, -0.34, 0, 0.32, 0.74, 0.36, suitColor);
+  pushLocalBox(rightArmBase, 0, -0.68, 0, 0.30, 0.14, 0.34, whitePack);
+
+  // Blocky Roblox Astronaut Helmet Head (y = 1.94)
+  pushLocalBox(root, 0, 1.94, 0, 0.74, 0.72, 0.74, helmetShell);
+  // Helmet visor face plate on -Z front
+  pushLocalBox(root, 0, 1.94, -0.38, 0.56, 0.44, 0.04, [1, 1, 1], { texture: 'visor', emissive: 0.35 });
+  // Colored helmet antenna nub
+  pushLocalBox(root, 0.39, 2.02, 0, 0.06, 0.32, 0.06, suitColor, { emissive: 0.35 });
+
+  return parts;
+}
