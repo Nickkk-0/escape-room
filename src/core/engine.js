@@ -244,7 +244,9 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
         'system',
         'STATION',
         defaultSector,
-        'Solar storm hit! Fix Power, Radio, Air, and Star rooms to open the Main Computer!',
+        roomPlugin.getIntroMessage
+          ? roomPlugin.getIntroMessage(mission)
+          : 'Solar storm hit! Restore each station room in sequence to reach the Escape Pod!',
       );
       effects.push({ type: 'SOUND', sound: 'alarm' });
       return { session: next, effects };

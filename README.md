@@ -8,17 +8,15 @@ Play real-time 3D multiplayer escape rooms straight in your browser with zero ba
 
 ## Featured Playable Room: Space Station *Helios-9*
 
-Walk and jump around a connected 7-room 3D Space Station as blocky Roblox-style astronauts! Team up across 6 colorful crew suits, read clues painted on room walls and Clue Cards, fix 4 station wings, unlock the Main Computer, and blast off together in the Escape Pod.
+Walk and jump through **6 isolated 3D Space Station rooms** (`Power Room → Radio Room → Air & Garden → Star Room → Main Computer → Escape Pod Bay`) as blocky Roblox-style astronauts! Team up across 6 colorful crew suits with **100% true cooperative clues** (no traitors or lies), chain puzzles together to unlock each airlock, record key discoveries in your **Mission Notebook**, and launch the Escape Pod together.
 
 ### Key Features
-- **Walkable 3D Station & Blocky Astronauts (`src/engine3d/`)**: Custom WebGL 1.0 3D renderer with third-person orbit camera (`WASD`/Arrows to walk, `Space` to jump, mouse drag to look, `E` to interact, `F` to wave), mobile touch joystick, floating nametags, white speech bubbles, wall signs, and a live mini-map.
-- **1 to 12+ Players (Serverless P2P)**: Host shares a 6-character Room Code, invite URL (`?join=CODE`), or scannable QR code. Syncs state and live astronaut movement using WebRTC `RTCDataChannel`, MQTT-over-WebSocket signaling/relay, and `BroadcastChannel`.
-- **Flexible 6-Suit Crew Scaling**:
-  - **6 Crew Suits & Clue Cards**: *Mechanic* (Yellow), *Radio Helper* (Blue), *Plant Keeper* (Green), *Star Watcher* (Teal), *Key Master* (Red), and *Tech Helper* (Orange).
-  - **>6 Players**: Extra teammates can pick any suit and share Clue Cards.
-  - **<6 Players (or Solo Testing)**: Unassigned Clue Cards unlock automatically in the in-game Clue Drawer so small groups or solo players can complete the entire station.
-- **Plain-English Visual Puzzles**: Colored wires, big breaker switches, matching wave curves, tank level bars, clickable star maps, green/red switch lights, and 4 glowing Escape Pod floor launch pads — all regenerated from the session seed.
-- **Modular Multi-Room Architecture**: Includes upcoming room previews (*Abyssal Trench*, *Clockwork Vault*, *Redwood Manor*) and a guide for adding new rooms.
+- **6 Isolated 3D Rooms & Entry Banners (`src/engine3d/`)**: Each room renders as a self-contained single space so upcoming rooms stay hidden until unlocked. Solving a room opens its North Exit Airlock (with a South Return Airlock to revisit earlier rooms) and shows an animated Room Entry Banner with SOL's mission cue.
+- **Immediate Multi-Player Spawn Visibility**: Connected teammates spawn side-by-side in a deterministic non-overlapping formation and broadcast initial + periodic heartbeat poses so everyone sees each other immediately from frame 1.
+- **Mobile & iPad Virtual Joystick**: Automatically activates on touch phones and tablets (with a top-HUD `Joystick` toggle and multi-touch safe orbit camera) alongside `Wave`, `Jump`, and `Use` action buttons. Desktop controls: `WASD`/Arrows to walk, `Space` to jump, drag to look, `Q`/`R` to turn camera, `E` to interact, `F` to wave, `Tab` for Clues & Notebook.
+- **Chained Cooperative Puzzles (`src/rooms/space-station/`)**: Hybrid parallel tracks inside each room (`A` & `B` → `Finale C` → Key) — Torn Maintenance Log, 4×4 diagonal Fuse Grid, Breaker Sequence, Static Hunt & Scramble Decoder, Signal Triangulation, Plant Journal & Blooming Habitat Controls, Constellation Myth & Mirror Sky, Crew Logs & Storm Incident Timeline, Pre-Flight Checklist, and a 20-second ordered 4-pad Escape Pod launch.
+- **Auto-Updating Mission Notebook & Per-Puzzle Hints**: Key timestamps and facts from Rooms 1–5 log automatically into the Drawer's `Notebook` tab for later puzzles, and every puzzle console includes an optional 3-tier `Hint` section.
+- **1 to 12+ Players (Serverless P2P)**: Share a 6-character Room Code, invite URL (`?join=CODE`), or QR code. Unassigned crew cards unlock automatically when playing with fewer than 6 players.
 
 ---
 

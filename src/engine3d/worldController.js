@@ -1,21 +1,27 @@
 /**
  * Interactive 3D Roblox-style World Controller.
- * Manages movement, jump physics, third-person orbit camera, remote player interpolation,
- * floor launch pads, speech bubbles, nametags, room signs, and mini-map overlay.
+ * Manages isolated single-room rendering, airlock transitions, immediate multi-player
+ * spawn visibility, multi-touch orbit camera + analog movement, speech bubbles, and mini-map.
  */
 
 import { buildAstronautParts, getRoleSuitHex } from './avatarRig.js';
 import { mat4LookAt, mat4Multiply, mat4Perspective, projectToScreen } from './math3d.js';
 import {
   buildStationGeometryList,
+  clampCameraToRoom,
+  getExitAirlockTrigger,
   getNearbyInteractable,
-  getRoomAtPosition,
+  getNextRoomId,
+  getPrevRoomId,
+  getRoomMeta,
+  getSpawnPositionForPlayer,
   getStandingLaunchPad,
   getWallSigns,
-  isComputerUnlocked,
-  isPodBayUnlocked,
+  INTERACTABLES,
+  isRoomSolved,
+  isRoomUnlocked,
+  LAUNCH_PADS,
   resolvePlayerMovement,
-  STATION_ROOMS,
 } from './stationMap.js';
 import { StationWebGLRenderer } from './webglRenderer.js';
 
@@ -47,12 +53,23 @@ export class WorldController {
     this.onRoomChange = onRoomChange || (() => {});
     this.onSendPose = onSendPose || (() => {});
 
+    // Determine initial room (Room 1 'power', or reconnect into last unlocked sector)
+    const connected = this.getConnectedPlayers();
+    const myIdx = Math.max(
+      0,
+      connected.findIndex((p) => p.id === this.myId),
+    );
+    const me = connected[myIdx];
+    const desiredRoom = me?.sectorId && isRoomUnlocked(session?.roomState, me.sectorId) ? me.sectorId : 'power';
+    this.currentRoomId = getRoomMeta(desiredRoom).id;
+    const initSpawn = getSpawnPositionForPlayer(this.currentRoomId, myIdx, connected.length || 1, 'south');
+
     this.local = {
-      x: 0,
+      x: initSpawn.x,
       y: 0,
-      z: 2.5,
+      z: initSpawn.z,
       vy: 0,
-      yaw: 0, // faces -Z (North toward Main Computer & status board)
+      yaw: initSpawn.yaw,
       walkCycle: 0,
       speed: 0,
       grounded: true,
@@ -61,23 +78,24 @@ export class WorldController {
 
     this.camera = {
       yaw: 0,
-      pitch: 0.42,
-      distance: 7.4,
-      dragging: false,
+      pitch: 0.36,
+      distance: 5.6,
+      pointerId: null,
       lastX: 0,
       lastY: 0,
     };
 
     this.keys = new Set();
     this.touchMove = { dx: 0, dz: 0 };
-    this.remotePoses = new Map(); // id -> { x, y, z, yaw, speed, walkCycle, wavingUntil, targetX, targetY, targetZ, targetYaw, roleId, name }
-    this.speechBubbles = new Map(); // id -> { text, expiresAt }
+    this.remotePoses = new Map();
+    this.speechBubbles = new Map();
     this.modalOpen = false;
 
-    this.currentRoomId = 'main-hall';
     this.nearbyInteractable = null;
     this.lastPadTriggered = null;
     this.lastPoseSentAt = 0;
+    this.transitionCooldownUntil = 0;
+    this.rosterSignature = this.computeRosterSignature(session);
     this.rafId = null;
     this.lastTime = performance.now();
     this.destroyed = false;
@@ -85,11 +103,34 @@ export class WorldController {
     this.bindEvents();
     this.handleResize();
     this.startLoop();
+
+    // Immediately broadcast initial spawn pose (plus quick follow-ups for newly connecting peers)
+    this.initTimers = [
+      window.setTimeout(() => !this.destroyed && this.broadcastPose(true), 0),
+      window.setTimeout(() => !this.destroyed && this.broadcastPose(true), 400),
+      window.setTimeout(() => !this.destroyed && this.broadcastPose(true), 1200),
+    ];
+  }
+
+  getConnectedPlayers(sessionObj = this.session) {
+    const list = sessionObj?.players || [];
+    return list.filter((p) => p.connected !== false);
+  }
+
+  computeRosterSignature(sessionObj) {
+    return this.getConnectedPlayers(sessionObj)
+      .map((p) => `${p.id}:${p.roleId}`)
+      .join('|');
   }
 
   updateSession(session, myRoleId) {
     this.session = session;
     if (myRoleId) this.myRoleId = myRoleId;
+    const nextSig = this.computeRosterSignature(session);
+    if (nextSig !== this.rosterSignature) {
+      this.rosterSignature = nextSig;
+      this.broadcastPose(true);
+    }
   }
 
   setModalOpen(open) {
@@ -98,6 +139,7 @@ export class WorldController {
       this.keys.clear();
       this.touchMove.dx = 0;
       this.touchMove.dz = 0;
+      this.camera.pointerId = null;
     }
   }
 
@@ -119,10 +161,53 @@ export class WorldController {
   }
 
   triggerInteract() {
-    if (this.modalOpen) return;
-    if (this.nearbyInteractable) {
-      this.onInteract(this.nearbyInteractable.id);
+    if (this.modalOpen || !this.nearbyInteractable) return;
+    if (this.nearbyInteractable.id === 'airlock-next') {
+      const nextId = getNextRoomId(this.currentRoomId);
+      if (nextId && isRoomSolved(this.session?.roomState, this.currentRoomId)) {
+        this.transitionToRoom(nextId, 'south');
+      }
+      return;
     }
+    if (this.nearbyInteractable.id === 'airlock-prev') {
+      const prevId = getPrevRoomId(this.currentRoomId);
+      if (prevId) {
+        this.transitionToRoom(prevId, 'north');
+      }
+      return;
+    }
+    this.onInteract(this.nearbyInteractable.id);
+  }
+
+  transitionToRoom(targetRoomId, fromSide = 'south') {
+    const meta = getRoomMeta(targetRoomId);
+    if (!meta || meta.id === this.currentRoomId) return;
+    if (!isRoomUnlocked(this.session?.roomState, meta.id)) return;
+
+    this.currentRoomId = meta.id;
+    const connected = this.getConnectedPlayers();
+    const myIdx = Math.max(
+      0,
+      connected.findIndex((p) => p.id === this.myId),
+    );
+    const spawn = getSpawnPositionForPlayer(meta.id, myIdx, connected.length || 1, fromSide);
+
+    this.local.x = spawn.x;
+    this.local.y = 0;
+    this.local.z = spawn.z;
+    this.local.vy = 0;
+    this.local.yaw = spawn.yaw;
+    this.local.grounded = true;
+    this.local.speed = 0;
+
+    this.camera.yaw = fromSide === 'north' ? Math.PI : 0;
+    this.transitionCooldownUntil = performance.now() + 1500;
+    this.nearbyInteractable = null;
+    this.lastPadTriggered = null;
+    this.updateInteractPromptDom(null);
+
+    this.broadcastPose(true);
+    this.onRoomChange(meta, true);
   }
 
   triggerSpeechBubble(playerId, text) {
@@ -135,8 +220,11 @@ export class WorldController {
 
   updateRemotePose(pose) {
     if (!pose || pose.id === this.myId) return;
+    const roomId = pose.roomId || 'power';
     const prev = this.remotePoses.get(pose.id);
     if (prev) {
+      const roomChanged = prev.roomId !== roomId;
+      prev.roomId = roomId;
       prev.targetX = pose.x;
       prev.targetY = pose.y;
       prev.targetZ = pose.z;
@@ -145,8 +233,15 @@ export class WorldController {
       prev.wavingUntil = pose.waving ? performance.now() + 1400 : prev.wavingUntil;
       if (pose.roleId) prev.roleId = pose.roleId;
       if (pose.name) prev.name = pose.name;
+      if (roomChanged) {
+        prev.x = pose.x;
+        prev.y = pose.y;
+        prev.z = pose.z;
+        prev.yaw = pose.yaw;
+      }
     } else {
       this.remotePoses.set(pose.id, {
+        roomId,
         x: pose.x,
         y: pose.y,
         z: pose.z,
@@ -174,7 +269,11 @@ export class WorldController {
         return;
       }
       const code = e.code;
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyQ', 'KeyR'].includes(code)) {
+      if (
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyQ', 'KeyR'].includes(
+          code,
+        )
+      ) {
         if (code === 'Space') e.preventDefault();
         this.keys.add(code);
       }
@@ -192,14 +291,14 @@ export class WorldController {
     };
 
     this.onPointerDownBound = (e) => {
-      if (this.modalOpen) return;
-      this.camera.dragging = true;
+      if (this.modalOpen || this.camera.pointerId !== null) return;
+      this.camera.pointerId = e.pointerId;
       this.camera.lastX = e.clientX;
       this.camera.lastY = e.clientY;
     };
 
     this.onPointerMoveBound = (e) => {
-      if (!this.camera.dragging) return;
+      if (e.pointerId !== this.camera.pointerId) return;
       const dx = e.clientX - this.camera.lastX;
       const dy = e.clientY - this.camera.lastY;
       this.camera.lastX = e.clientX;
@@ -208,13 +307,15 @@ export class WorldController {
       this.camera.pitch = Math.min(1.05, Math.max(0.18, this.camera.pitch + dy * 0.005));
     };
 
-    this.onPointerUpBound = () => {
-      this.camera.dragging = false;
+    this.onPointerUpBound = (e) => {
+      if (e.pointerId === this.camera.pointerId) {
+        this.camera.pointerId = null;
+      }
     };
 
     this.onWheelBound = (e) => {
       if (this.modalOpen) return;
-      this.camera.distance = Math.min(13, Math.max(4.5, this.camera.distance + e.deltaY * 0.004));
+      this.camera.distance = Math.min(10.5, Math.max(3.6, this.camera.distance + e.deltaY * 0.004));
     };
 
     window.addEventListener('keydown', this.onKeyDownBound);
@@ -222,6 +323,7 @@ export class WorldController {
     this.overlayCanvas.addEventListener('pointerdown', this.onPointerDownBound);
     window.addEventListener('pointermove', this.onPointerMoveBound);
     window.addEventListener('pointerup', this.onPointerUpBound);
+    window.addEventListener('pointercancel', this.onPointerUpBound);
     this.overlayCanvas.addEventListener('wheel', this.onWheelBound, { passive: true });
   }
 
@@ -255,6 +357,7 @@ export class WorldController {
       id: this.myId,
       name: this.myName,
       roleId: this.myRoleId,
+      roomId: this.currentRoomId,
       x: Number(this.local.x.toFixed(2)),
       y: Number(this.local.y.toFixed(2)),
       z: Number(this.local.z.toFixed(2)),
@@ -265,7 +368,6 @@ export class WorldController {
   }
 
   update(dt, now) {
-    // Camera Q/R orbit keys
     if (this.keys.has('KeyQ')) this.camera.yaw += 1.9 * dt;
     if (this.keys.has('KeyR')) this.camera.yaw -= 1.9 * dt;
 
@@ -282,18 +384,21 @@ export class WorldController {
     }
 
     const inputMag = Math.hypot(forwardInput, strafeInput);
-    const moveSpeed = 5.6;
+    const maxSpeed = 5.6;
 
     if (inputMag > 0.05) {
-      const nf = forwardInput / Math.max(1, inputMag);
-      const ns = strafeInput / Math.max(1, inputMag);
-      // Camera forward vector in XZ plane: (-sin(camYaw), -cos(camYaw))
+      const clampedMag = Math.min(1, inputMag);
+      const activeSpeed = maxSpeed * clampedMag;
+      const nf = forwardInput / inputMag;
+      const ns = strafeInput / inputMag;
+
       const sinY = Math.sin(this.camera.yaw);
       const cosY = Math.cos(this.camera.yaw);
-      const vx = (-sinY * nf + cosY * ns) * moveSpeed;
-      const vz = (-cosY * nf - sinY * ns) * moveSpeed;
+      const vx = (-sinY * nf + cosY * ns) * activeSpeed;
+      const vz = (-cosY * nf - sinY * ns) * activeSpeed;
 
       const resolved = resolvePlayerMovement(
+        this.currentRoomId,
         this.local.x,
         this.local.z,
         this.local.x + vx * dt,
@@ -308,8 +413,8 @@ export class WorldController {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.local.yaw += diff * Math.min(1, dt * 14);
-      this.local.speed = moveSpeed;
-      this.local.walkCycle += dt * 10.5;
+      this.local.speed = activeSpeed;
+      this.local.walkCycle += dt * (4.5 + clampedMag * 6.5);
     } else {
       this.local.speed = 0;
     }
@@ -325,9 +430,11 @@ export class WorldController {
       }
     }
 
-    // Broadcast pose when moving, airborne, or waving
+    // Active pose broadcast + 1.5s idle heartbeat so late-joining peers see idle players immediately
     if (this.local.speed > 0.1 || !this.local.grounded || now < this.local.wavingUntil) {
       this.broadcastPose(false);
+    } else if (now - this.lastPoseSentAt >= 1500) {
+      this.broadcastPose(true);
     }
 
     // Interpolate remote teammates smoothly
@@ -342,20 +449,29 @@ export class WorldController {
       if (rp.speed > 0.1) rp.walkCycle += dt * 10.5;
     }
 
-    // Room & Interactable & Floor Pad triggers
-    const room = getRoomAtPosition(this.local.x, this.local.z);
-    if (room && room.id !== this.currentRoomId) {
-      this.currentRoomId = room.id;
-      this.onRoomChange(room);
+    // Auto-transition when walking straight through an unlocked Exit Airlock
+    if (!this.modalOpen && now >= this.transitionCooldownUntil) {
+      const nextRoomId = getExitAirlockTrigger(
+        this.currentRoomId,
+        this.local.x,
+        this.local.z,
+        this.session?.roomState,
+      );
+      if (nextRoomId) {
+        this.transitionToRoom(nextRoomId, 'south');
+        return;
+      }
     }
 
-    const nearby = getNearbyInteractable(this.local.x, this.local.z, this.session?.roomState);
+    // Nearby console / airlock prompt
+    const nearby = getNearbyInteractable(this.currentRoomId, this.local.x, this.local.z, this.session?.roomState);
     if (nearby?.id !== this.nearbyInteractable?.id) {
       this.nearbyInteractable = nearby;
       this.updateInteractPromptDom(nearby);
     }
 
-    const padId = getStandingLaunchPad(this.local.x, this.local.z, this.session?.roomState);
+    // Escape Pod Floor Pads
+    const padId = getStandingLaunchPad(this.currentRoomId, this.local.x, this.local.z, this.session?.roomState);
     if (padId && padId !== this.lastPadTriggered) {
       this.lastPadTriggered = padId;
       this.onStepLaunchPad(padId);
@@ -370,37 +486,25 @@ export class WorldController {
     if (promptEl) {
       if (nearby) {
         promptEl.hidden = false;
-        promptEl.textContent = `[E] Open ${nearby.label}`;
+        promptEl.textContent =
+          nearby.id === 'airlock-next' || nearby.id === 'airlock-prev'
+            ? `[E] ${nearby.label}`
+            : `[E] Open ${nearby.label}`;
       } else {
         promptEl.hidden = true;
       }
     }
     if (mobileUseBtn) {
       mobileUseBtn.disabled = !nearby;
-      mobileUseBtn.textContent = nearby ? `Open ${nearby.label}` : 'Use';
+      mobileUseBtn.textContent = nearby
+        ? nearby.id === 'airlock-next' || nearby.id === 'airlock-prev'
+          ? nearby.label
+          : `Open ${nearby.label}`
+        : 'Use';
     }
   }
 
-  render(now) {
-    const timeSec = now / 1000;
-    const w = this.glCanvas.width;
-    const h = this.glCanvas.height;
-
-    const camDist = this.camera.distance;
-    const horizDist = camDist * Math.cos(this.camera.pitch);
-    const camEye = [
-      this.local.x + Math.sin(this.camera.yaw) * horizDist,
-      this.local.y + 1.8 + camDist * Math.sin(this.camera.pitch),
-      this.local.z + Math.cos(this.camera.yaw) * horizDist,
-    ];
-    const camTarget = [this.local.x, this.local.y + 1.35, this.local.z];
-
-    const proj = mat4Perspective((56 * Math.PI) / 180, w / Math.max(1, h), 0.2, 160);
-    const view = mat4LookAt(camEye, camTarget);
-    const viewProj = mat4Multiply(proj, view);
-
-    const stationItems = buildStationGeometryList(this.session?.roomState, this.session?.mission, timeSec);
-
+  getVisibleCharacters(now) {
     const allCharacters = [
       {
         id: this.myId,
@@ -416,22 +520,74 @@ export class WorldController {
       },
     ];
 
-    for (const [id, rp] of this.remotePoses.entries()) {
-      const playerObj = this.session?.players?.find((p) => p.id === id);
-      allCharacters.push({
-        id,
-        name: playerObj?.name || rp.name,
-        roleId: playerObj?.roleId || rp.roleId,
-        x: rp.x,
-        y: rp.y,
-        z: rp.z,
-        yaw: rp.yaw,
-        walkCycle: rp.walkCycle,
-        speed: rp.speed,
-        waving: now < rp.wavingUntil,
-      });
-    }
+    const connected = this.getConnectedPlayers();
+    connected.forEach((player, idx) => {
+      if (player.id === this.myId) return;
+      const rp = this.remotePoses.get(player.id);
+      const effectiveRoom = rp?.roomId || player.sectorId || 'power';
+      if (effectiveRoom !== this.currentRoomId) return;
 
+      if (rp && rp.roomId === this.currentRoomId) {
+        allCharacters.push({
+          id: player.id,
+          name: player.name || rp.name,
+          roleId: player.roleId || rp.roleId,
+          x: rp.x,
+          y: rp.y,
+          z: rp.z,
+          yaw: rp.yaw,
+          walkCycle: rp.walkCycle,
+          speed: rp.speed,
+          waving: now < rp.wavingUntil,
+        });
+      } else {
+        // Render immediately at deterministic non-overlapping spawn slot before first pose packet arrives!
+        const spawn = getSpawnPositionForPlayer(this.currentRoomId, idx, connected.length, 'south');
+        allCharacters.push({
+          id: player.id,
+          name: player.name || 'Crew',
+          roleId: player.roleId || 'mechanic',
+          x: spawn.x,
+          y: 0,
+          z: spawn.z,
+          yaw: spawn.yaw,
+          walkCycle: 0,
+          speed: 0,
+          waving: false,
+        });
+      }
+    });
+
+    return allCharacters;
+  }
+
+  render(now) {
+    const timeSec = now / 1000;
+    const w = this.glCanvas.width;
+    const h = this.glCanvas.height;
+
+    const camDist = this.camera.distance;
+    const horizDist = camDist * Math.cos(this.camera.pitch);
+    const rawCamEye = [
+      this.local.x + Math.sin(this.camera.yaw) * horizDist,
+      this.local.y + 1.8 + camDist * Math.sin(this.camera.pitch),
+      this.local.z + Math.cos(this.camera.yaw) * horizDist,
+    ];
+    const camTarget = [this.local.x, this.local.y + 1.35, this.local.z];
+    const camEye = clampCameraToRoom(this.currentRoomId, camTarget, rawCamEye);
+
+    const proj = mat4Perspective((56 * Math.PI) / 180, w / Math.max(1, h), 0.2, 160);
+    const view = mat4LookAt(camEye, camTarget);
+    const viewProj = mat4Multiply(proj, view);
+
+    const stationItems = buildStationGeometryList(
+      this.currentRoomId,
+      this.session?.roomState,
+      this.session?.mission,
+      timeSec,
+    );
+
+    const allCharacters = this.getVisibleCharacters(now);
     const avatarPartsList = [];
     for (const ch of allCharacters) {
       avatarPartsList.push(...buildAstronautParts(ch, timeSec));
@@ -453,15 +609,15 @@ export class WorldController {
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Floating Wall Signs (Clues painted right on station walls!)
-    const signs = getWallSigns(this.session?.mission);
+    // 1. Floating Wall Signs for Current Room Only
+    const signs = getWallSigns(this.currentRoomId, this.session?.mission, this.session?.roomState);
     for (const s of signs) {
       const pt = projectToScreen([s.x, s.y, s.z], viewProj, w, h);
       if (!pt || pt.depth > 28) continue;
       ctx.save();
       ctx.font = '700 12px "IBM Plex Mono", monospace';
-      const tw = Math.max(ctx.measureText(s.title).width, ctx.measureText(s.text).width) + 20;
-      ctx.fillStyle = 'rgba(10, 15, 22, 0.86)';
+      const tw = Math.min(260, Math.max(ctx.measureText(s.title).width, ctx.measureText(s.text).width) + 22);
+      ctx.fillStyle = 'rgba(10, 15, 22, 0.88)';
       ctx.strokeStyle = s.color;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -472,14 +628,14 @@ export class WorldController {
       ctx.fillStyle = s.color;
       ctx.font = '700 10px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(s.title, pt.x, pt.y - 7);
+      ctx.fillText(s.title, pt.x, pt.y - 7, tw - 10);
       ctx.fillStyle = '#f0f5fa';
-      ctx.font = '700 13px "IBM Plex Sans", sans-serif';
-      ctx.fillText(s.text, pt.x, pt.y + 11);
+      ctx.font = '700 12.5px "IBM Plex Sans", sans-serif';
+      ctx.fillText(s.text, pt.x, pt.y + 11, tw - 10);
       ctx.restore();
     }
 
-    // 2. Floating Astronaut Nametags & Roblox Speech Bubbles
+    // 2. Astronaut Nametags & Roblox Speech Bubbles
     for (const ch of allCharacters) {
       const pt = projectToScreen([ch.x, ch.y + 2.6, ch.z], viewProj, w, h);
       if (!pt) continue;
@@ -503,7 +659,6 @@ export class WorldController {
       ctx.textBaseline = 'middle';
       ctx.fillText(label, pt.x, pt.y - 1);
 
-      // Roblox white speech bubble above nametag
       const bubble = this.speechBubbles.get(ch.id);
       if (bubble && now < bubble.expiresAt) {
         ctx.font = '600 12.5px "IBM Plex Sans", sans-serif';
@@ -519,7 +674,7 @@ export class WorldController {
       ctx.restore();
     }
 
-    // 3. Top-Right Station Mini-Map (desktop/tablet >= 640px)
+    // 3. Single-Room Mini-Map (only shows current room, no upcoming rooms!)
     if (w >= 640) {
       this.drawMiniMap(ctx, w, allCharacters);
     }
@@ -527,12 +682,14 @@ export class WorldController {
 
   drawMiniMap(ctx, viewW, allCharacters) {
     const mapW = 148;
-    const mapH = 148;
+    const mapH = 116;
     const mx = viewW - mapW - 14;
     const my = 66;
+    const meta = getRoomMeta(this.currentRoomId);
+    const solved = isRoomSolved(this.session?.roomState, this.currentRoomId);
 
     ctx.save();
-    ctx.fillStyle = 'rgba(10, 15, 22, 0.84)';
+    ctx.fillStyle = 'rgba(10, 15, 22, 0.86)';
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -540,41 +697,61 @@ export class WorldController {
     ctx.fill();
     ctx.stroke();
 
-    // Map station coordinates x:[-22..22], z:[-32..19] into 148x148
-    const toMapX = (x) => mx + ((x + 22) / 44) * mapW;
-    const toMapY = (z) => my + ((z + 32) / 51) * mapH;
+    const toMapX = (x) => mx + 12 + ((x + 9) / 18) * (mapW - 24);
+    const toMapY = (z) => my + 14 + ((z + 7) / 14) * (mapH - 24);
 
-    const compOpen = isComputerUnlocked(this.session?.roomState);
-    const podOpen = isPodBayUnlocked(this.session?.roomState);
+    // Room Floor Outline
+    const rx = toMapX(-9);
+    const ry = toMapY(-7);
+    const rw = toMapX(9) - rx;
+    const rh = toMapY(7) - ry;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = meta.color;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(rx, ry, rw, rh);
 
-    for (const rm of STATION_ROOMS) {
-      if (rm.id === 'computer' && !compOpen) {
-        ctx.fillStyle = 'rgba(224, 79, 79, 0.2)';
-      } else if (rm.id === 'launchbay' && !podOpen) {
-        ctx.fillStyle = 'rgba(224, 79, 79, 0.16)';
-      } else {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      }
-      const rx = toMapX(rm.minX);
-      const ry = toMapY(rm.minZ);
-      const rw = toMapX(rm.maxX) - rx;
-      const rh = toMapY(rm.maxZ) - ry;
-      ctx.fillRect(rx, ry, rw, rh);
-      ctx.strokeStyle = rm.color;
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(rx, ry, rw, rh);
+    // Exit Airlock Bar (North)
+    if (getNextRoomId(this.currentRoomId)) {
+      ctx.fillStyle = solved ? '#2ec47a' : '#ef5350';
+      ctx.fillRect(toMapX(-2.2), ry - 2, toMapX(2.2) - toMapX(-2.2), 4);
     }
 
+    // Return Airlock Bar (South)
+    if (getPrevRoomId(this.currentRoomId)) {
+      ctx.fillStyle = '#98a8b8';
+      ctx.fillRect(toMapX(-2.2), ry + rh - 2, toMapX(2.2) - toMapX(-2.2), 4);
+    }
+
+    // Consoles in Current Room
+    for (const item of INTERACTABLES) {
+      if (item.roomId !== this.currentRoomId) continue;
+      ctx.fillStyle = meta.color;
+      ctx.fillRect(toMapX(item.x) - 3, toMapY(item.z) - 3, 6, 6);
+    }
+
+    // Launch Pads if in Launch Bay
+    if (this.currentRoomId === 'launchbay') {
+      for (const pad of LAUNCH_PADS) {
+        const lit = Boolean(this.session?.roomState?.launchBay?.pads?.[pad.id]);
+        ctx.fillStyle = lit ? '#2ec47a' : '#f0b232';
+        ctx.beginPath();
+        ctx.arc(toMapX(pad.x), toMapY(pad.z), 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Crew Avatars in Current Room
     for (const ch of allCharacters) {
       const px = toMapX(ch.x);
       const py = toMapY(ch.z);
       ctx.fillStyle = getRoleSuitHex(ch.roleId);
       ctx.beginPath();
-      ctx.arc(px, py, ch.id === this.myId ? 4.2 : 3.2, 0, Math.PI * 2);
+      ctx.arc(px, py, ch.id === this.myId ? 4.4 : 3.4, 0, Math.PI * 2);
       ctx.fill();
       if (ch.id === this.myId) {
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.3;
         ctx.stroke();
       }
     }
@@ -583,6 +760,10 @@ export class WorldController {
 
   destroy() {
     this.destroyed = true;
+    if (this.initTimers) {
+      this.initTimers.forEach((id) => window.clearTimeout(id));
+      this.initTimers = [];
+    }
     if (this.rafId) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -593,6 +774,7 @@ export class WorldController {
     this.overlayCanvas.removeEventListener('pointerdown', this.onPointerDownBound);
     window.removeEventListener('pointermove', this.onPointerMoveBound);
     window.removeEventListener('pointerup', this.onPointerUpBound);
+    window.removeEventListener('pointercancel', this.onPointerUpBound);
     this.overlayCanvas.removeEventListener('wheel', this.onWheelBound);
   }
 }

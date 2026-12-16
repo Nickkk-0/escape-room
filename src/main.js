@@ -23,6 +23,7 @@ let gameHandle = null;
 let tickInterval = null;
 let currentNetworkStatus = 'SOLO';
 let guestJoinSent = false;
+let pendingPoses = new Map();
 
 function getSavedName() {
   try {
@@ -66,7 +67,17 @@ function cleanupSession() {
   }
   controller = null;
   guestJoinSent = false;
+  pendingPoses.clear();
   audio.stopAmbient();
+}
+
+function handleIncomingPose(pose) {
+  if (!pose || !pose.id) return;
+  if (gameHandle) {
+    gameHandle.onRemotePose(pose);
+  } else {
+    pendingPoses.set(pose.id, pose);
+  }
 }
 
 function handleEffect(fx) {
@@ -130,6 +141,10 @@ function renderActiveSession() {
         onSendPose: (pose) => transport?.sendPose(pose),
         onLeave: showHub,
       });
+      for (const pose of pendingPoses.values()) {
+        gameHandle.onRemotePose(pose);
+      }
+      pendingPoses.clear();
     } else {
       gameHandle.update(session, currentNetworkStatus);
     }
@@ -158,11 +173,15 @@ function startTickLoop() {
 
     if (controller.isHost) {
       const now = Date.now();
+      const roomPlugin = getRoomById(session.roomId);
       const pingExpired = session.activePing && now >= session.activePing.expiresAt;
-      const podWindow =
-        session.roomState?.launchBay?.windowStartedAt &&
-        !session.roomState?.launchBay?.launched &&
-        now - session.roomState.launchBay.windowStartedAt >= 15000;
+      const podWindow = roomPlugin?.shouldTick
+        ? roomPlugin.shouldTick(session.roomState, now)
+        : Boolean(
+            session.roomState?.launchBay?.windowStartedAt &&
+              !session.roomState?.launchBay?.launched &&
+              now - session.roomState.launchBay.windowStartedAt >= 20000,
+          );
       const rem = getRemainingSeconds(session, now);
       const timerExpired = rem !== null && rem <= 0;
 
@@ -195,7 +214,7 @@ function startHostSession(roomId, hostName, solo = false) {
     isHost: true,
     solo,
     onMessage: (msg, fromPeer) => controller?.handleIncomingTransportMessage(msg, fromPeer),
-    onPose: (pose) => gameHandle?.onRemotePose(pose),
+    onPose: handleIncomingPose,
     onStatusChange: (status) => {
       currentNetworkStatus = status;
       const chip = appRoot.querySelector('#lobby-net-chip') || appRoot.querySelector('#hud-net-chip');
@@ -267,7 +286,7 @@ function joinGuestSession(roomCode, playerName) {
         }
       }
     },
-    onPose: (pose) => gameHandle?.onRemotePose(pose),
+    onPose: handleIncomingPose,
     onStatusChange: (status) => {
       currentNetworkStatus = status;
       const waitChip = appRoot.querySelector('#guest-connect-status');

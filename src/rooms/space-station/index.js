@@ -1,22 +1,18 @@
 /**
- * Space Station: Helios-9 Escape Room Plugin Entry Point (3D Walkable Edition).
+ * Space Station: Helios-9 Escape Room Plugin Entry Point (Isolated Rooms & Chained Puzzles Edition).
  */
 
 import { registerRoom } from '../../core/registry.js';
+import { getRoomMeta, isRoomSolved, isRoomUnlocked, STATION_ROOMS } from '../../engine3d/stationMap.js';
 import { generateHeliosMission } from './generator.js';
 import { bindSpaceStationPanelEvents, renderSpaceStationPanel } from './panels.js';
 import { renderSpaceStationDossier, SPACE_STATION_ROLES } from './roles.js';
 import {
-  areAllFourWingsSolved,
   canAccessSector,
   createInitialSpaceStationState,
   getSpaceStationHints,
-  isAirRoomSolved,
-  isLaunchBayUnlocked,
-  isPowerRoomSolved,
-  isRadioRoomSolved,
-  isStarRoomSolved,
   onSpaceStationTick,
+  POD_PAD_WINDOW_MS,
   reduceSpaceStationAction,
   SPACE_STATION_SECTORS,
 } from './state.js';
@@ -28,9 +24,9 @@ export const spaceStationRoom = {
     subtitle: '3D Walkable Co-op Space Adventure',
     playersLabel: '1–12+ Players (6 Crew Suits)',
     durationLabel: '40 Min Default',
-    difficultyLabel: 'Fun & Accessible',
+    difficultyLabel: 'Deduction & Teamwork',
     description:
-      'Walk and jump around a 3D Space Station as blocky astronauts! Team up across 6 colorful crew suits, read clues painted on walls and Clue Cards, fix 4 station rooms, unlock the Main Computer, and blast off in the Escape Pod.',
+      'Explore 6 isolated 3D station rooms as blocky astronauts! Team up across 6 crew suits with true cooperative clues, chain together puzzles to unlock each airlock, log discoveries in your Mission Notebook, and launch the Escape Pod.',
     bannerSvg: `
       <svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
@@ -72,8 +68,8 @@ export const spaceStationRoom = {
           <circle cx="25" cy="30" r="2.5" fill="#6df3ff"/>
           <rect x="-4" y="54" width="46" height="44" rx="4" fill="#2ec47a"/>
         </g>
-        <text x="26" y="34" fill="#e8a435" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="700">3D WALKABLE STATION // HELIOS-9</text>
-        <text x="26" y="334" fill="#899bad" font-family="IBM Plex Mono, monospace" font-size="11">WALKABLE 3D ASTRONAUTS · 4 ROOMS · ESCAPE POD LAUNCH</text>
+        <text x="26" y="34" fill="#e8a435" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="700">6 ISOLATED 3D ROOMS // HELIOS-9</text>
+        <text x="26" y="334" fill="#899bad" font-family="IBM Plex Mono, monospace" font-size="11">CHAINED PUZZLES · MISSION NOTEBOOK · ESCAPE POD LAUNCH</text>
       </svg>
     `,
   },
@@ -83,37 +79,42 @@ export const spaceStationRoom = {
   createInitialState: createInitialSpaceStationState,
   reduceAction: reduceSpaceStationAction,
   onTick: onSpaceStationTick,
+  shouldTick(roomState, now = Date.now()) {
+    return Boolean(
+      roomState?.launchBay?.windowStartedAt &&
+        !roomState?.launchBay?.launched &&
+        now - roomState.launchBay.windowStartedAt >= POD_PAD_WINDOW_MS,
+    );
+  },
+  getIntroMessage(mission) {
+    return `SOL: ${mission?.stormSummary || 'Solar storm alert! Restore Room 1 (Power) to unlock the first airlock.'}`;
+  },
   canAccessSector,
+  getRoomMeta,
+  isRoomUnlocked,
   getHints: getSpaceStationHints,
   renderPanel: renderSpaceStationPanel,
   bindPanelEvents: bindSpaceStationPanelEvents,
   renderDossier: renderSpaceStationDossier,
   getProgressPips(roomState) {
-    return [
-      { code: 'PWR', title: 'Power Room', state: isPowerRoomSolved(roomState) ? 'solved' : 'unlocked' },
-      { code: 'RAD', title: 'Radio Room', state: isRadioRoomSolved(roomState) ? 'solved' : 'unlocked' },
-      { code: 'AIR', title: 'Air & Garden', state: isAirRoomSolved(roomState) ? 'solved' : 'unlocked' },
-      { code: 'STR', title: 'Star Room', state: isStarRoomSolved(roomState) ? 'solved' : 'unlocked' },
-      {
-        code: 'CPU',
-        title: 'Main Computer',
-        state: roomState.computer.solved ? 'solved' : areAllFourWingsSolved(roomState) ? 'unlocked' : 'locked',
-      },
-      {
-        code: 'POD',
-        title: 'Escape Pod',
-        state: roomState.launchBay.launched ? 'solved' : isLaunchBayUnlocked(roomState) ? 'unlocked' : 'locked',
-      },
-    ];
+    return STATION_ROOMS.map((rm) => {
+      const solved = isRoomSolved(roomState, rm.id);
+      const unlocked = isRoomUnlocked(roomState, rm.id);
+      return {
+        code: unlocked ? rm.code : '???',
+        title: unlocked ? rm.name : 'Locked Room (Solve earlier room to reveal)',
+        state: solved ? 'solved' : unlocked ? 'unlocked' : 'locked',
+      };
+    });
   },
   getSummaryBreakdown(roomState) {
     return [
-      { label: 'Power Room', done: isPowerRoomSolved(roomState) },
-      { label: 'Radio Room', done: isRadioRoomSolved(roomState) },
-      { label: 'Air & Garden Room', done: isAirRoomSolved(roomState) },
-      { label: 'Star Room', done: isStarRoomSolved(roomState) },
-      { label: 'Main Computer', done: Boolean(roomState.computer.solved) },
-      { label: 'Escape Pod Blast Off', done: Boolean(roomState.launchBay.launched) },
+      { label: 'Power Room', done: isRoomSolved(roomState, 'power') },
+      { label: 'Radio Room', done: isRoomSolved(roomState, 'radio') },
+      { label: 'Air & Garden', done: isRoomSolved(roomState, 'air') },
+      { label: 'Star Room', done: isRoomSolved(roomState, 'stars') },
+      { label: 'Main Computer', done: isRoomSolved(roomState, 'computer') },
+      { label: 'Escape Pod Blast Off', done: Boolean(roomState?.launchBay?.launched) },
     ];
   },
 };

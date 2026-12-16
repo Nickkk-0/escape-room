@@ -4,10 +4,15 @@ import { buildAstronautParts } from '../src/engine3d/avatarRig.js';
 import { mat4LookAt, mat4Multiply, mat4Perspective, projectToScreen } from '../src/engine3d/math3d.js';
 import {
   buildStationGeometryList,
+  clampCameraToRoom,
+  getExitAirlockTrigger,
   getNearbyInteractable,
-  getRoomAtPosition,
+  getSpawnPositionForPlayer,
   getStandingLaunchPad,
+  getWallSigns,
+  isRoomUnlocked,
   resolvePlayerMovement,
+  STATION_ROOMS,
 } from '../src/engine3d/stationMap.js';
 import { generateHeliosMission } from '../src/rooms/space-station/generator.js';
 import { createInitialSpaceStationState } from '../src/rooms/space-station/state.js';
@@ -29,50 +34,70 @@ test('3D avatarRig builds complete blocky Roblox astronaut with waving animation
   assert.ok(partsWave.some((p) => p.texture === 'visor'));
 });
 
-test('stationMap resolves walkable corridors, locks doors until solved, and detects launch pads', () => {
-  const state = createInitialSpaceStationState();
+test('stationMap isolates rooms, spawns 12+ players without overlap, clamps camera inside walls, and gates airlocks cleanly', () => {
   const mission = generateHeliosMission('MAPTEST');
+  const state = createInitialSpaceStationState(mission);
 
-  // Walk from Main Hall west through corridor into Power Room
-  let pos = { x: 0, z: 0 };
-  for (let step = 0; step < 30; step++) {
-    pos = resolvePlayerMovement(pos.x, pos.z, pos.x - 0.55, 0, state);
+  // 1. Spawn slots for 12 players are distinct and inside walkable bounds
+  const seenCoords = new Set();
+  for (let i = 0; i < 12; i++) {
+    const pos = getSpawnPositionForPlayer('power', i, 12, 'south');
+    const key = `${pos.x},${pos.z}`;
+    assert.equal(seenCoords.has(key), false, `Overlapping spawn at ${key}`);
+    seenCoords.add(key);
+    const resolved = resolvePlayerMovement('power', pos.x, pos.z, pos.x, pos.z, state);
+    assert.equal(resolved.x, pos.x);
+    assert.equal(resolved.z, pos.z);
   }
-  assert.ok(pos.x < -12, `Expected astronaut in Power Room, got x=${pos.x}`);
-  assert.equal(getRoomAtPosition(pos.x, pos.z).id, 'power');
 
-  // Near Power Box interactable
-  const near = getNearbyInteractable(-16.0, -2.5, state);
-  assert.equal(near?.id, 'power-box');
+  // 2. Camera clamping keeps third-person camera strictly inside room walls
+  const clampedCam = clampCameraToRoom('power', [0, 1.35, 2.4], [0, 4.5, 11.0]);
+  assert.ok(clampedCam[0] >= -8.6 && clampedCam[0] <= 8.6);
+  assert.ok(clampedCam[2] >= -6.6 && clampedCam[2] <= 6.6);
 
-  // North door to Main Computer is sealed initially
-  const blocked = resolvePlayerMovement(0, -5.0, 0, -7.2, state);
-  assert.ok(blocked.z > -6.0, `Expected North door locked, got z=${blocked.z}`);
+  // 3. Room bounds clamp player inside isolated room (-9..9, -7..7)
+  const clamped = resolvePlayerMovement('power', 0, 0, 0, -10.5, state);
+  assert.ok(clamped.z > -7.0);
 
-  // Unlock all 4 side rooms -> North door opens!
-  state.power.solved = true;
-  state.radio.waveSolved = true;
-  state.radio.wordSolved = true;
-  state.air.solved = true;
-  state.stars.starsSolved = true;
-  const openWalk = resolvePlayerMovement(0, -5.5, 0, -9.5, state);
-  assert.ok(openWalk.z < -8.0, `Expected entry into Main Computer room, got z=${openWalk.z}`);
+  // 4. Nearby interactable detects Room 1 Torn Log Poster only inside Power Room
+  const nearPower = getNearbyInteractable('power', -6.0, -1.6, state);
+  assert.equal(nearPower?.id, 'power-poster');
+  const nearRadioInPower = getNearbyInteractable('radio', -6.0, -1.6, state);
+  assert.equal(nearRadioInPower?.id, 'radio-tuner');
 
-  // Far North door to Escape Pod Bay is sealed until Main Computer solved
-  const podBlocked = resolvePlayerMovement(0, -16.0, 0, -18.5, state);
-  assert.ok(podBlocked.z > -17.0);
+  // 5. Exit Airlock stays locked until Room 1 is solved
+  assert.equal(isRoomUnlocked(state, 'radio'), false);
+  assert.equal(getExitAirlockTrigger('power', 0, -6.5, state), null);
 
-  state.computer.solved = true;
-  const podOpen = resolvePlayerMovement(0, -16.5, 0, -20.5, state);
-  assert.ok(podOpen.z < -19.0);
-  assert.equal(getRoomAtPosition(0, -22.2).id, 'launchbay');
+  state.power.breakersSolved = true;
+  assert.equal(isRoomUnlocked(state, 'radio'), true);
+  assert.equal(getExitAirlockTrigger('power', 0, -6.4, state), 'radio');
+  assert.equal(getNearbyInteractable('power', 0, -6.1, state)?.id, 'airlock-next');
 
-  // Launch pads activate only after Launch Word solved
-  assert.equal(getStandingLaunchPad(-4.5, -22.2, state), null);
-  state.launchBay.codeSolved = true;
-  assert.equal(getStandingLaunchPad(-4.5, -22.2, state), 'PAD_1');
-  assert.equal(getStandingLaunchPad(4.5, -22.2, state), 'PAD_4');
+  // 6. Return Airlock exists in Room 2+ (radio)
+  assert.equal(getNearbyInteractable('radio', 0, 6.0, state)?.id, 'airlock-prev');
+  assert.equal(getNearbyInteractable('power', 0, 6.0, state), null);
 
-  const geom = buildStationGeometryList(state, mission, 1.5);
-  assert.ok(geom.length > 40);
+  // 7. Isolated geometry & wall signs belong strictly to the active room
+  const powerGeom = buildStationGeometryList('power', state, mission, 1.0);
+  const radioGeom = buildStationGeometryList('radio', state, mission, 1.0);
+  assert.ok(powerGeom.length >= 12);
+  assert.notDeepEqual(powerGeom, radioGeom);
+
+  const radioSigns = getWallSigns('radio', mission, state);
+  assert.ok(radioSigns.some((s) => s.title === 'POST ALPHA BEARING'));
+  assert.equal(radioSigns.some((s) => s.title === 'TORN LOG SIGN'), false);
+
+  // 8. Launch Pads only detect standing inside Escape Pod Bay after Checklist solved
+  state.power.breakersSolved = true;
+  state.radio.mapSolved = true;
+  state.air.bloomSolved = true;
+  state.stars.mirrorSolved = true;
+  state.computer.passwordSolved = true;
+  assert.equal(STATION_ROOMS.length, 6);
+  assert.equal(getStandingLaunchPad('launchbay', -4.8, 0.5, state), null);
+  state.launchBay.checklistSolved = true;
+  assert.equal(getStandingLaunchPad('launchbay', -4.8, 0.5, state), 'PAD_1');
+  assert.equal(getStandingLaunchPad('launchbay', 4.8, 0.5, state), 'PAD_4');
+  assert.equal(getStandingLaunchPad('power', -4.8, 0.5, state), null);
 });
