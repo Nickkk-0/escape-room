@@ -405,23 +405,20 @@ export class StationWebGLRenderer {
     ctx.fillStyle = '#08101a';
     ctx.fillRect(0, 0, w, h);
     ctx.save();
-    ctx.translate(w / 2, h / 2 + 40);
-    const scale = Math.min(w, h) / 48;
+    ctx.translate(w / 2, h / 2);
+    const scale = Math.min(w, h) / 24;
     ctx.scale(scale, scale);
 
     ctx.fillStyle = '#202c3a';
-    ctx.fillRect(-8, -6, 16, 12);
-    ctx.fillRect(-20, -5, 10, 10);
-    ctx.fillRect(10, -5, 10, 10);
-    ctx.fillRect(-14, 8, 12.5, 9);
-    ctx.fillRect(1.5, 8, 12.5, 9);
-    ctx.fillRect(-7, -17, 14, 9);
-    ctx.fillRect(-8, -30, 16, 11);
+    ctx.strokeStyle = '#6b8cae';
+    ctx.lineWidth = 0.25;
+    ctx.fillRect(-9, -7, 18, 14);
+    ctx.strokeRect(-9, -7, 18, 14);
 
     for (const p of players) {
       ctx.fillStyle = '#f0b232';
       ctx.beginPath();
-      ctx.arc(p.x, p.z, 0.7, 0, Math.PI * 2);
+      ctx.arc(p.x, p.z, 0.65, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

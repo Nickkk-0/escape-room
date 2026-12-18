@@ -30,7 +30,7 @@ export function renderDebriefView(root, { session, roomPlugin, myId, onPlayAgain
         <p class="dossier-note">
           ${
             isVictory
-              ? 'Your crew fixed all 4 station rooms, unlocked the Main Computer, and blasted off in the Escape Pod together!'
+              ? 'Your crew cleared all 6 isolated station rooms and blasted off in the Escape Pod together!'
               : 'The timer hit 00:00 before the Escape Pod blasted off. Start a new round with a fresh puzzle seed to try again!'
           }
         </p>

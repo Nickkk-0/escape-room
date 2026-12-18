@@ -1,52 +1,112 @@
 /**
- * Space Station: Helios-9 pure state machine (Simplified Plain-English Edition).
+ * Space Station: Helios-9 State Machine, Auto-Updating Mission Notebook, and Per-Puzzle Hints.
  */
 
-import { isComputerUnlocked, isPodBayUnlocked, LAUNCH_PADS } from '../../engine3d/stationMap.js';
+import {
+  isRoomSolved,
+  isRoomUnlocked,
+  LAUNCH_PADS,
+  STATION_ROOMS,
+} from '../../engine3d/stationMap.js';
+import {
+  BLOOM_COLORS,
+  computeSignalClarity,
+  FUSE_COLORS,
+  PLANTS,
+} from './generator.js';
 
-export const SPACE_STATION_SECTORS = [
-  { id: 'main-hall', code: 'HUB', title: 'Main Hall', act: 0 },
-  { id: 'power', code: '1', title: 'Power Room', act: 1 },
-  { id: 'radio', code: '2', title: 'Radio Room', act: 1 },
-  { id: 'air', code: '3', title: 'Air & Garden', act: 1 },
-  { id: 'stars', code: '4', title: 'Star Room', act: 1 },
-  { id: 'computer', code: '5', title: 'Main Computer', act: 2 },
-  { id: 'launchbay', code: '6', title: 'Escape Pod Bay', act: 3 },
-];
+export const SPACE_STATION_SECTORS = STATION_ROOMS.map((r) => ({
+  id: r.id,
+  code: String(r.index),
+  title: r.name,
+  act: r.index <= 4 ? 1 : r.index === 5 ? 2 : 3,
+}));
 
-export const POD_PAD_WINDOW_MS = 15000;
+export const POD_PAD_WINDOW_MS = 20000;
 
-export function createInitialSpaceStationState() {
+function colorName(id) {
+  return FUSE_COLORS.find((c) => c.id === id)?.label || id;
+}
+
+function bloomName(id) {
+  return BLOOM_COLORS.find((c) => c.id === id)?.label || id;
+}
+
+function plantName(id) {
+  return PLANTS.find((p) => p.id === id)?.name || id;
+}
+
+function upsertNotebook(notebook, entry) {
+  const idx = notebook.findIndex((item) => item.id === entry.id);
+  if (idx !== -1) {
+    notebook[idx] = entry;
+  } else {
+    notebook.push(entry);
+  }
+}
+
+export function createInitialSpaceStationState(mission = null) {
+  const prefilled = mission?.power?.prefilledGrid
+    ? mission.power.prefilledGrid.map((row) => [...row])
+    : [
+        [null, null, null, null],
+        [null, null, null, null],
+        [null, null, null, null],
+        [null, null, null, null],
+      ];
+
+  const lockedCells = prefilled.map((row) => row.map((cell) => Boolean(cell)));
+
   return {
     power: {
-      wires: ['RED', 'BLUE', 'GREEN', 'YELLOW'],
-      breaker: 'DOWN',
-      solved: false,
+      logOrder: ['RED', 'BLUE', 'GREEN', 'YELLOW'],
+      logSolved: false,
+      grid: prefilled,
+      lockedCells,
+      gridSolved: false,
+      pressedBreakers: [],
+      masterSwitch: 'DOWN',
+      breakersSolved: false,
     },
     radio: {
-      speed: 2,
-      height: 2,
-      waveSolved: false,
-      wordSolved: false,
+      freq: 98.0,
+      tunerSolved: false,
+      decodedText: '',
+      decoderSolved: false,
+      activeRays: { alpha: false, beta: false, gamma: false },
+      selectedCell: null,
+      mapSolved: false,
     },
     air: {
-      cool: 2,
-      mist: 2,
-      warm: 2,
-      filterColor: 'Blue',
-      solved: false,
+      scratchpad: {},
+      recipe: {
+        FERN: { light: 'Shade', water: 'Low', warmth: 'Cool' },
+        ORCHID: { light: 'Dappled', water: 'Medium', warmth: 'Mild' },
+        CACTUS: { light: 'Bright', water: 'High', warmth: 'Warm' },
+      },
+      recipeSolved: false,
+      bloomSolved: false,
     },
     stars: {
-      selectedStars: [],
-      starsSolved: false,
+      path: [],
+      constellationSolved: false,
+      selectedMirrorCoord: null,
+      mirrorSolved: false,
     },
     computer: {
-      codeSolved: false,
-      switches: [0, 0, 0, 0],
-      solved: false,
+      mascotGuess: 'LUNA',
+      launchDayGuess: '',
+      logsSolved: false,
+      timelineOrder: mission?.computer?.initialTimelineOrder
+        ? [...mission.computer.initialTimelineOrder]
+        : ['power', 'radio', 'air', 'stars'],
+      timelineSolved: false,
+      passwordSolved: false,
     },
     launchBay: {
-      codeSolved: false,
+      checklistAnswers: { q1: '', q2: '', q3: '', q4: '' },
+      checklistSolved: false,
+      activatedOrder: [],
       pads: {
         PAD_1: null,
         PAD_2: null,
@@ -56,41 +116,52 @@ export function createInitialSpaceStationState() {
       windowStartedAt: null,
       launched: false,
     },
+    notebook: [
+      {
+        id: 'storm-intro',
+        roomId: 'power',
+        roomLabel: 'SOL Log',
+        title: 'Solar Storm Alert (04:00)',
+        facts: [
+          mission?.stormSummary ||
+            'A Category-5 solar flare tripped all station safety airlocks.',
+          'All clues across crew suits and room walls are 100% true.',
+        ],
+      },
+    ],
   };
 }
 
 export function isPowerRoomSolved(roomState) {
-  return Boolean(roomState.power.solved);
+  return isRoomSolved(roomState, 'power');
 }
 
 export function isRadioRoomSolved(roomState) {
-  return Boolean(roomState.radio.waveSolved && roomState.radio.wordSolved);
+  return isRoomSolved(roomState, 'radio');
 }
 
 export function isAirRoomSolved(roomState) {
-  return Boolean(roomState.air.solved);
+  return isRoomSolved(roomState, 'air');
 }
 
 export function isStarRoomSolved(roomState) {
-  return Boolean(roomState.stars.starsSolved);
+  return isRoomSolved(roomState, 'stars');
 }
 
 export function areAllFourWingsSolved(roomState) {
-  return isComputerUnlocked(roomState);
+  return isRoomUnlocked(roomState, 'computer');
 }
 
 export function isLaunchBayUnlocked(roomState) {
-  return isPodBayUnlocked(roomState);
+  return isRoomUnlocked(roomState, 'launchbay');
 }
 
 export function areAllLaunchPadsLit(roomState) {
-  return LAUNCH_PADS.every((p) => Boolean(roomState.launchBay.pads[p.id]));
+  return LAUNCH_PADS.every((p) => Boolean(roomState?.launchBay?.pads?.[p.id]));
 }
 
 export function canAccessSector(roomState, sectorId) {
-  if (sectorId === 'computer') return areAllFourWingsSolved(roomState);
-  if (sectorId === 'launchbay') return isLaunchBayUnlocked(roomState);
-  return true;
+  return isRoomUnlocked(roomState, sectorId);
 }
 
 export function onSpaceStationTick(roomState, _mission, now = Date.now()) {
@@ -106,13 +177,21 @@ export function onSpaceStationTick(roomState, _mission, now = Date.now()) {
         launchBay: {
           ...lb,
           windowStartedAt: null,
+          activatedOrder: [],
           pads: { PAD_1: null, PAD_2: null, PAD_3: null, PAD_4: null },
         },
       },
-      log: '15-second Escape Pod timer reset! Step onto all 4 pads again.',
+      log: '20-second Escape Pod launch window reset! Step onto the 4 pads in order again.',
     };
   }
   return { changed: false, roomState };
+}
+
+function normalizeText(val) {
+  return String(val || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
 }
 
 export function reduceSpaceStationAction(roomState, action, mission, context = {}) {
@@ -121,263 +200,685 @@ export function reduceSpaceStationAction(roomState, action, mission, context = {
   const next = structuredClone(roomState);
 
   switch (action.type) {
-    // --- ROOM 1: POWER ROOM ---
-    case 'POWER_SET_WIRE': {
-      if (next.power.solved) return { roomState };
+    // =====================================================
+    // ROOM 1: POWER ROOM
+    // =====================================================
+    case 'POWER_LOG_SET': {
+      if (next.power.logSolved) return { roomState };
       const idx = Number(action.slotIndex);
       if (idx < 0 || idx > 3) return { roomState };
-      const prev = next.power.wires[idx];
-      const oldIdx = next.power.wires.indexOf(action.colorId);
+      const cid = String(action.colorId || '');
+      if (!FUSE_COLORS.some((c) => c.id === cid)) return { roomState };
+      const prev = next.power.logOrder[idx];
+      const oldIdx = next.power.logOrder.indexOf(cid);
       if (oldIdx !== -1 && oldIdx !== idx) {
-        next.power.wires[oldIdx] = prev;
+        next.power.logOrder[oldIdx] = prev;
       }
-      next.power.wires[idx] = action.colorId;
+      next.power.logOrder[idx] = cid;
       return { roomState: next, sound: 'click' };
     }
 
-    case 'POWER_TOGGLE_BREAKER': {
-      if (next.power.solved) return { roomState };
-      next.power.breaker = next.power.breaker === 'UP' ? 'DOWN' : 'UP';
+    case 'POWER_LOG_SUBMIT': {
+      if (next.power.logSolved) return { roomState };
+      const ok = next.power.logOrder.every((c, i) => c === mission.power.row1Order[i]);
+      if (ok) {
+        next.power.logSolved = true;
+        // Fill and lock Row 0 in the 4x4 Fuse Grid
+        next.power.grid[0] = [...mission.power.row1Order];
+        next.power.lockedCells[0] = [true, true, true, true];
+        upsertNotebook(next.notebook, {
+          id: 'power-log',
+          roomId: 'power',
+          roomLabel: 'Room 1 · Power',
+          title: 'Torn Log Restored',
+          facts: [
+            `First Fuse Colour (Slot 1): ${colorName(mission.power.firstColor)}`,
+            `Row 1 Order: ${mission.power.row1Order.map(colorName).join(' → ')}`,
+          ],
+        });
+        return {
+          roomState: next,
+          sound: 'success',
+          sectorId: 'power',
+          logs: ['Torn Maintenance Log restored! Row 1 of the 4×4 Fuse Grid is now locked in.'],
+          toast: { tone: 'teal', text: 'Torn Log solved! Row 1 filled on the Fuse Grid.' },
+        };
+      }
+      return {
+        roomState: next,
+        sound: 'error',
+        wrongAttempt: true,
+        toast: { tone: 'crimson', text: 'Fuse order does not match the wall clues and Mechanic’s torn scrap!' },
+      };
+    }
+
+    case 'POWER_GRID_SET': {
+      if (next.power.gridSolved) return { roomState };
+      const r = Number(action.row);
+      const c = Number(action.col);
+      if (r < 0 || r > 3 || c < 0 || c > 3) return { roomState };
+      if (next.power.lockedCells[r][c]) return { roomState };
+      const colorIds = FUSE_COLORS.map((fc) => fc.id);
+      if (action.colorId !== undefined) {
+        next.power.grid[r][c] = action.colorId || null;
+      } else {
+        const cur = next.power.grid[r][c];
+        const curIdx = colorIds.indexOf(cur);
+        next.power.grid[r][c] = curIdx === -1 ? colorIds[0] : curIdx === 3 ? null : colorIds[curIdx + 1];
+      }
       return { roomState: next, sound: 'click' };
     }
 
-    case 'POWER_SUBMIT': {
-      if (next.power.solved) return { roomState };
-      const wireOk = next.power.wires.every((w, i) => w === mission.power.targetWires[i]);
-      const breakerOk = next.power.breaker === mission.power.targetBreaker;
-      if (wireOk && breakerOk) {
-        next.power.solved = true;
+    case 'POWER_GRID_SUBMIT': {
+      if (next.power.gridSolved) return { roomState };
+      // Verify every cell is filled and forms a valid Latin square matching Row 1 + givens
+      const complete = next.power.grid.every((row) => row.every((cell) => Boolean(cell)));
+      if (!complete) {
+        return {
+          roomState: next,
+          sound: 'error',
+          wrongAttempt: true,
+          toast: { tone: 'crimson', text: 'Fill all 16 fuse slots before verifying the grid!' },
+        };
+      }
+      const matchesSolution = next.power.grid.every((row, r) =>
+        row.every((cell, c) => cell === mission.power.solutionGrid[r][c]),
+      );
+      if (matchesSolution) {
+        next.power.gridSolved = true;
+        return {
+          roomState: next,
+          sound: 'success',
+          sectorId: 'power',
+          logs: [`Fuse Grid balanced! Highlighted diagonal reads Breaker Sequence ${mission.power.breakerSequence.join(' → ')}.`],
+          toast: { tone: 'teal', text: `Fuse Grid solved! Breaker Order: ${mission.power.breakerSequence.join(' - ')}` },
+        };
+      }
+      return {
+        roomState: next,
+        sound: 'error',
+        wrongAttempt: true,
+        toast: { tone: 'crimson', text: 'Each colour can appear only ONCE in every row and column!' },
+      };
+    }
+
+    case 'POWER_BREAKER_PRESS': {
+      if (next.power.breakersSolved) return { roomState };
+      const digit = Number(action.digit);
+      if (![1, 2, 3, 4].includes(digit)) return { roomState };
+      if (next.power.pressedBreakers.length >= 3 || next.power.pressedBreakers.includes(digit)) {
+        return { roomState };
+      }
+      next.power.pressedBreakers.push(digit);
+      return { roomState: next, sound: 'click' };
+    }
+
+    case 'POWER_BREAKER_RESET': {
+      if (next.power.breakersSolved) return { roomState };
+      next.power.pressedBreakers = [];
+      return { roomState: next, sound: 'click' };
+    }
+
+    case 'POWER_MASTER_TOGGLE': {
+      if (next.power.breakersSolved) return { roomState };
+      next.power.masterSwitch = next.power.masterSwitch === 'UP' ? 'DOWN' : 'UP';
+      return { roomState: next, sound: 'click' };
+    }
+
+    case 'POWER_BREAKER_SUBMIT': {
+      if (next.power.breakersSolved) return { roomState };
+      if (!next.power.gridSolved) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Solve the 4×4 Fuse Grid first to read the 3-digit breaker sequence!' },
+        };
+      }
+      const seqOk =
+        next.power.pressedBreakers.length === 3 &&
+        next.power.pressedBreakers.every((d, i) => d === mission.power.breakerSequence[i]);
+      const switchOk = next.power.masterSwitch === mission.power.masterSwitch;
+      if (seqOk && switchOk) {
+        next.power.breakersSolved = true;
+        upsertNotebook(next.notebook, {
+          id: 'power-complete',
+          roomId: 'power',
+          roomLabel: 'Room 1 · Power',
+          title: `Main Fuse Surge (${mission.power.timestamp})`,
+          facts: [
+            `Storm Incident Time: ${mission.power.timestamp}`,
+            `First Fuse Colour: ${colorName(mission.power.firstColor)}`,
+            `Breaker Sequence: ${mission.power.breakerSequence.join(' → ')} (${mission.power.masterSwitch})`,
+            `Key Earned: ${mission.power.keyName}`,
+          ],
+        });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'power',
           solvedSubsystem: 'Power Room',
-          logs: [`Power Room fixed! Power Code is ${mission.power.rewardCode}.`],
-          toast: { tone: 'teal', text: `Power Room fixed! Code: ${mission.power.rewardCode}` },
+          logs: [
+            `SOL: Power restored (${mission.power.timestamp} surge logged)! Radio Room Keycard granted — walk through the North Airlock!`,
+          ],
+          toast: { tone: 'teal', text: 'Power Room solved! North Airlock is now OPEN!' },
         };
       }
+      next.power.pressedBreakers = [];
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wires or breaker switch do not match the clue!' },
+        toast: { tone: 'crimson', text: 'Wrong breaker sequence or Master Switch! Check Fuse Grid diagonal & Key Master.' },
       };
     }
 
-    // --- ROOM 2: RADIO ROOM ---
-    case 'RADIO_SET_WAVE': {
-      if (next.radio.waveSolved) return { roomState };
-      if (action.speed !== undefined) next.radio.speed = Math.min(5, Math.max(1, Number(action.speed)));
-      if (action.height !== undefined) next.radio.height = Math.min(5, Math.max(1, Number(action.height)));
+    // =====================================================
+    // ROOM 2: RADIO ROOM
+    // =====================================================
+    case 'RADIO_SET_FREQ': {
+      if (next.radio.tunerSolved) return { roomState };
+      const f = Math.min(108.0, Math.max(88.0, Math.round(Number(action.freq) * 2) / 2));
+      next.radio.freq = f;
       return { roomState: next };
     }
 
-    case 'RADIO_SUBMIT_WAVE': {
-      if (next.radio.waveSolved) return { roomState };
-      if (next.radio.speed === mission.radio.targetSpeed && next.radio.height === mission.radio.targetHeight) {
-        next.radio.waveSolved = true;
-        const done = isRadioRoomSolved(next);
+    case 'RADIO_LOCK_FREQ': {
+      if (next.radio.tunerSolved) return { roomState };
+      if (action.freq !== undefined && Number.isFinite(Number(action.freq))) {
+        next.radio.freq = Math.min(108.0, Math.max(88.0, Math.round(Number(action.freq) * 2) / 2));
+      }
+      const clarity = computeSignalClarity(next.radio.freq, mission.radio.targetFreq, mission.radio.decoyFreq);
+      if (clarity === 100) {
+        next.radio.tunerSolved = true;
+        next.radio.freq = mission.radio.targetFreq;
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'radio',
-          solvedSubsystem: done ? 'Radio Room' : undefined,
-          logs: [done ? `Radio Room fixed! Radio Code is ${mission.radio.rewardCode}.` : 'Radio wave matched!'],
-          toast: { tone: 'teal', text: done ? `Radio Room fixed! Code: ${mission.radio.rewardCode}` : 'Wave locked!' },
+          logs: [`Signal locked at ${mission.radio.targetFreq.toFixed(1)} MHz! Scrambled transmission captured.`],
+          toast: { tone: 'teal', text: `Signal crystal clear at ${mission.radio.targetFreq.toFixed(1)} MHz!` },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wave does not match! Check Speed and Height on Radio Helper card.' },
+        toast: {
+          tone: 'crimson',
+          text: clarity >= 55 ? 'Almost! That looks like a weak echo or off-center peak — aim for 100% clarity.' : 'Signal still full of static! Slide the dial to find 100% clarity.',
+        },
       };
     }
 
-    case 'RADIO_SUBMIT_WORD': {
-      if (next.radio.wordSolved) return { roomState };
-      const word = String(action.word || '').trim().toUpperCase();
-      const pin = String(action.pin || '').trim();
-      if (word === mission.radio.rescueWord && pin === mission.radio.pin) {
-        next.radio.wordSolved = true;
-        const done = isRadioRoomSolved(next);
+    case 'RADIO_SUBMIT_DECODE': {
+      if (next.radio.decoderSolved) return { roomState };
+      if (!next.radio.tunerSolved) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Lock onto the clear signal at the Static Receiver first!' },
+        };
+      }
+      if (normalizeText(action.text) === normalizeText(mission.radio.landmark)) {
+        next.radio.decoderSolved = true;
+        next.radio.decodedText = mission.radio.landmark;
+        upsertNotebook(next.notebook, {
+          id: 'radio-decode',
+          roomId: 'radio',
+          roomLabel: 'Room 2 · Radio',
+          title: 'Rescue Landmark Decoded',
+          facts: [
+            `Tuned Frequency: ${mission.radio.targetFreq.toFixed(1)} MHz`,
+            `Decoded Landmark: ${mission.radio.landmark}`,
+          ],
+        });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'radio',
-          solvedSubsystem: done ? 'Radio Room' : undefined,
-          logs: [done ? `Radio Room fixed! Radio Code is ${mission.radio.rewardCode}.` : 'Rescue message sent!'],
-          toast: { tone: 'teal', text: done ? `Radio Room fixed! Code: ${mission.radio.rewardCode}` : 'Rescue word sent!' },
+          logs: [`Message decoded: "${mission.radio.landmark}"! Now triangulate the 3 listening posts on the map.`],
+          toast: { tone: 'teal', text: `Decoded: ${mission.radio.landmark}!` },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wrong rescue word or PIN!' },
+        toast: { tone: 'crimson', text: 'Incorrect landmark! Ask Radio Helper for the scramble rule on this frequency band.' },
       };
     }
 
-    // --- ROOM 3: AIR & GARDEN ---
-    case 'AIR_ADJUST_TANK': {
-      if (next.air.solved) return { roomState };
-      const tank = action.tank;
-      if (!['cool', 'mist', 'warm'].includes(tank)) return { roomState };
-      next.air[tank] = Math.min(5, Math.max(1, next.air[tank] + Number(action.delta || 0)));
+    case 'RADIO_TOGGLE_RAY': {
+      if (next.radio.mapSolved) return { roomState };
+      const pid = String(action.postId || '');
+      if (!['alpha', 'beta', 'gamma'].includes(pid)) return { roomState };
+      next.radio.activeRays[pid] = !next.radio.activeRays[pid];
       return { roomState: next, sound: 'click' };
     }
 
-    case 'AIR_SET_FILTER': {
-      if (next.air.solved) return { roomState };
-      next.air.filterColor = String(action.filterColor || 'Blue');
+    case 'RADIO_SUBMIT_CELL': {
+      if (next.radio.mapSolved) return { roomState };
+      if (!next.radio.decoderSolved) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Decode the Rescue Landmark first so you know which sector is safe!' },
+        };
+      }
+      const col = Number(action.col);
+      const row = Number(action.row);
+      if (col === mission.radio.targetCoord.col && row === mission.radio.targetCoord.row) {
+        next.radio.mapSolved = true;
+        next.radio.selectedCell = `${col},${row}`;
+        next.radio.activeRays = { alpha: true, beta: true, gamma: true };
+        upsertNotebook(next.notebook, {
+          id: 'radio-complete',
+          roomId: 'radio',
+          roomLabel: 'Room 2 · Radio',
+          title: `Radar Dish Drift (${mission.radio.timestamp})`,
+          facts: [
+            `Storm Incident Time: ${mission.radio.timestamp}`,
+            `Tuned Frequency: ${mission.radio.targetFreq.toFixed(1)} MHz`,
+            `Rescue Landmark: ${mission.radio.landmark}`,
+            `Rescue Channel: ${mission.radio.rescueChannel} (Col ${col}, Row ${row})`,
+            `Key Earned: ${mission.radio.keyName}`,
+          ],
+        });
+        return {
+          roomState: next,
+          sound: 'success',
+          sectorId: 'radio',
+          solvedSubsystem: 'Radio Room',
+          logs: [
+            `SOL: Rescue Channel ${mission.radio.rescueChannel} locked at ${mission.radio.landmark}! Garden Hatch Code unlocked — proceed through the North Airlock!`,
+          ],
+          toast: { tone: 'teal', text: `Channel ${mission.radio.rescueChannel} locked! North Airlock OPEN!` },
+        };
+      }
+      return {
+        roomState: next,
+        sound: 'error',
+        wrongAttempt: true,
+        toast: { tone: 'crimson', text: 'All 3 listening post rays do not cross on that square!' },
+      };
+    }
+
+    // =====================================================
+    // ROOM 3: AIR & GARDEN
+    // =====================================================
+    case 'AIR_SCRATCH_TOGGLE': {
+      const key = String(action.key || '');
+      if (!key) return { roomState };
+      const cur = next.air.scratchpad[key] || 0;
+      next.air.scratchpad[key] = (cur + 1) % 3; // 0 empty, 1 check, 2 cross
+      return { roomState: next };
+    }
+
+    case 'AIR_SET_RECIPE': {
+      if (next.air.recipeSolved) return { roomState };
+      const { plantId, field, value } = action;
+      if (!['FERN', 'ORCHID', 'CACTUS'].includes(plantId)) return { roomState };
+      if (!['light', 'water', 'warmth'].includes(field)) return { roomState };
+      next.air.recipe[plantId][field] = String(value);
       return { roomState: next, sound: 'click' };
     }
 
-    case 'AIR_SUBMIT': {
-      if (next.air.solved) return { roomState };
-      const t = mission.air.targetLevels;
-      if (
-        next.air.cool === t.cool &&
-        next.air.mist === t.mist &&
-        next.air.warm === t.warm &&
-        next.air.filterColor === mission.air.targetFilter
-      ) {
-        next.air.solved = true;
+    case 'AIR_SUBMIT_RECIPE': {
+      if (next.air.recipeSolved) return { roomState };
+      let happyCount = 0;
+      for (const p of PLANTS) {
+        const cur = next.air.recipe[p.id];
+        const target = mission.air.targetRecipe[p.id];
+        if (cur.light === target.light && cur.water === target.water && cur.warmth === target.warmth) {
+          happyCount++;
+        }
+      }
+      if (happyCount === 3) {
+        next.air.recipeSolved = true;
+        const blooms = mission.air.bloomColors.map(bloomName).join(' · ');
+        upsertNotebook(next.notebook, {
+          id: 'air-recipe',
+          roomId: 'air',
+          roomLabel: 'Room 3 · Air & Garden',
+          title: 'Plants Thriving & Blooming',
+          facts: [
+            `Plant Needing Most Water: ${plantName(mission.air.mostWaterPlant)}`,
+            `Warmest Plant: ${plantName(mission.air.warmestPlant)}`,
+            `Garden Bloom Colours: ${blooms}`,
+          ],
+        });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'air',
-          solvedSubsystem: 'Air & Garden Room',
-          logs: [`Air & Garden fixed! Air Code is ${mission.air.rewardCode}.`],
-          toast: { tone: 'teal', text: `Air & Garden fixed! Code: ${mission.air.rewardCode}` },
+          logs: [`All 3 plants bloomed in ${blooms}! Inspect the Bloom Analyzer to predict the next colour.`],
+          toast: { tone: 'teal', text: `Garden bloomed: ${blooms}!` },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Air bars or filter color do not match the Plant Sign clues!' },
+        toast: {
+          tone: 'crimson',
+          text: `${happyCount} of 3 plants are happy! Check the Plant Journal, wall plaque, and crew cards.`,
+        },
       };
     }
 
-    // --- ROOM 4: STAR ROOM ---
-    case 'STAR_TOGGLE': {
-      if (next.stars.starsSolved) return { roomState };
+    case 'AIR_SUBMIT_BLOOM': {
+      if (next.air.bloomSolved) return { roomState };
+      if (!next.air.recipeSolved) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Set all 3 plant habitats first so the garden blooms!' },
+        };
+      }
+      if (action.colorId === mission.air.accessColor) {
+        next.air.bloomSolved = true;
+        upsertNotebook(next.notebook, {
+          id: 'air-complete',
+          roomId: 'air',
+          roomLabel: 'Room 3 · Air & Garden',
+          title: `Greenhouse Chill (${mission.air.timestamp})`,
+          facts: [
+            `Storm Incident Time: ${mission.air.timestamp}`,
+            `Plant Needing Most Water: ${plantName(mission.air.mostWaterPlant)}`,
+            `Star Room Access Colour: ${bloomName(mission.air.accessColor)}`,
+            `Key Earned: ${mission.air.keyName}`,
+          ],
+        });
+        return {
+          roomState: next,
+          sound: 'success',
+          sectorId: 'air',
+          solvedSubsystem: 'Air & Garden',
+          logs: [
+            `SOL: Oxygen filters online and Star Room Access Colour (${bloomName(mission.air.accessColor)}) verified! North Airlock OPEN!`,
+          ],
+          toast: { tone: 'teal', text: `Access Colour ${bloomName(mission.air.accessColor)} accepted! Airlock OPEN!` },
+        };
+      }
+      return {
+        roomState: next,
+        sound: 'error',
+        wrongAttempt: true,
+        toast: { tone: 'crimson', text: 'That colour breaks the bloom pattern! Ask Tech Helper for pattern tips.' },
+      };
+    }
+
+    // =====================================================
+    // ROOM 4: STAR ROOM
+    // =====================================================
+    case 'STAR_CLICK_NODE': {
+      if (next.stars.constellationSolved) return { roomState };
       const sid = String(action.starId || '');
-      const idx = next.stars.selectedStars.indexOf(sid);
+      if (!mission.stars.stars.some((s) => s.id === sid)) return { roomState };
+      const idx = next.stars.path.indexOf(sid);
       if (idx !== -1) {
-        next.stars.selectedStars.splice(idx, 1);
-      } else if (next.stars.selectedStars.length < 3) {
-        next.stars.selectedStars.push(sid);
+        next.stars.path = next.stars.path.slice(0, idx);
+      } else if (next.stars.path.length < 4) {
+        next.stars.path.push(sid);
       }
       return { roomState: next, sound: 'click' };
     }
 
-    case 'STAR_SUBMIT': {
-      if (next.stars.starsSolved) return { roomState };
-      const picked = [...next.stars.selectedStars].sort();
-      const ok = picked.length === 3 && picked.every((s, i) => s === mission.stars.targetStars[i]);
+    case 'STAR_CLEAR_PATH': {
+      if (next.stars.constellationSolved) return { roomState };
+      next.stars.path = [];
+      return { roomState: next, sound: 'click' };
+    }
+
+    case 'STAR_SUBMIT_CONSTELLATION': {
+      if (next.stars.constellationSolved) return { roomState };
+      const ok =
+        next.stars.path.length === 4 &&
+        next.stars.path.every((sid, i) => sid === mission.stars.targetPathIds[i]);
       if (ok) {
-        next.stars.starsSolved = true;
+        next.stars.constellationSolved = true;
+        upsertNotebook(next.notebook, {
+          id: 'stars-constellation',
+          roomId: 'stars',
+          roomLabel: 'Room 4 · Star Room',
+          title: 'Constellation Target Sighted',
+          facts: [
+            `Constellation: ${mission.stars.shapeName}`,
+            `Pointer Star: ${mission.stars.targetStarName} (Col ${mission.stars.targetStarCoord.col}, Row ${mission.stars.targetStarCoord.row})`,
+          ],
+        });
+        return {
+          roomState: next,
+          sound: 'success',
+          sectorId: 'stars',
+          logs: [
+            `Constellation locked! The pointer ray reveals ${mission.stars.targetStarName} at (Col ${mission.stars.targetStarCoord.col}, Row ${mission.stars.targetStarCoord.row}).`,
+          ],
+          toast: { tone: 'teal', text: `Target Star found: ${mission.stars.targetStarName}!` },
+        };
+      }
+      return {
+        roomState: next,
+        sound: 'error',
+        wrongAttempt: true,
+        toast: { tone: 'crimson', text: 'Those 4 stars do not match the Myth Mural + Star Watcher’s chart!' },
+      };
+    }
+
+    case 'STAR_SUBMIT_MIRROR': {
+      if (next.stars.mirrorSolved) return { roomState };
+      if (!next.stars.constellationSolved) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Draw the 4-star constellation on the Star Table first!' },
+        };
+      }
+      const col = Number(action.col);
+      const row = Number(action.row);
+      if (col === mission.stars.mirroredTarget.col && row === mission.stars.mirroredTarget.row) {
+        next.stars.mirrorSolved = true;
+        next.stars.selectedMirrorCoord = `${col},${row}`;
+        upsertNotebook(next.notebook, {
+          id: 'stars-complete',
+          roomId: 'stars',
+          roomLabel: 'Room 4 · Star Room',
+          title: `Dome Lens Flip (${mission.stars.timestamp})`,
+          facts: [
+            `Storm Incident Time: ${mission.stars.timestamp}`,
+            `Target Star: ${mission.stars.targetStarName} (Col ${mission.stars.targetStarCoord.col}, Row ${mission.stars.targetStarCoord.row})`,
+            `Mirror Flip Axis: ${mission.stars.mirrorAxisLabel}`,
+            `Main Computer Passcode: ${mission.stars.passcode}`,
+          ],
+        });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'stars',
           solvedSubsystem: 'Star Room',
-          logs: [`Star Room fixed! Star Code is ${mission.stars.rewardCode}.`],
-          toast: { tone: 'teal', text: `Star Room fixed! Code: ${mission.stars.rewardCode}` },
+          logs: [
+            `SOL: Mirror sky aligned! Main Computer Passcode is ${mission.stars.passcode}. North Airlock OPEN!`,
+          ],
+          toast: { tone: 'teal', text: `Passcode ${mission.stars.passcode} unlocked! North Airlock OPEN!` },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Those 3 stars do not match Star Watcher + Tech Helper!' },
+        toast: { tone: 'crimson', text: 'Wrong mirror cell! Ask Tech Helper which flip axis is active.' },
       };
     }
 
-    // --- ROOM 5: MAIN COMPUTER ---
-    case 'COMP_SUBMIT_CODE': {
-      if (!areAllFourWingsSolved(next) || next.computer.codeSolved) return { roomState };
-      const entered = String(action.code || '').replace(/[^0-9]/g, '');
-      const expected = mission.computer.combinedCode.replace(/[^0-9]/g, '');
-      if (entered === expected) {
-        next.computer.codeSolved = true;
+    // =====================================================
+    // ROOM 5: MAIN COMPUTER
+    // =====================================================
+    case 'COMP_SUBMIT_LOGS': {
+      if (next.computer.logsSolved) return { roomState };
+      const mascot = String(action.mascot || '').trim().toUpperCase();
+      const day = String(action.launchDay || '').trim();
+      if (mascot === mission.computer.mascot && day === String(mission.computer.launchDay)) {
+        next.computer.logsSolved = true;
+        next.computer.mascotGuess = mascot;
+        next.computer.launchDayGuess = day;
+        upsertNotebook(next.notebook, {
+          id: 'comp-logs',
+          roomId: 'computer',
+          roomLabel: 'Room 5 · Computer',
+          title: 'Crew Logs Verified',
+          facts: [
+            `Station Mascot: ${mission.computer.mascotName}`,
+            `Launch Day: April ${mission.computer.launchDay}`,
+          ],
+        });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'computer',
-          logs: ['4-Room Code accepted! Now flip switches A–D to turn all 3 lights green.'],
-          toast: { tone: 'teal', text: 'Code accepted! Flip Switches A–D now.' },
+          logs: [`Crew logs verified: Mascot ${mission.computer.mascotName}, Launch Day ${mission.computer.launchDay}.`],
+          toast: { tone: 'teal', text: `Logs verified: ${mission.computer.mascotName} & Day ${mission.computer.launchDay}!` },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wrong order! Check Key Master card for the 4-room order.' },
+        toast: { tone: 'crimson', text: 'Mascot or Launch Day doesn’t match the crew cards!' },
       };
     }
 
-    case 'COMP_TOGGLE_SWITCH': {
-      if (!next.computer.codeSolved || next.computer.solved) return { roomState };
+    case 'COMP_MOVE_TIMELINE': {
+      if (next.computer.timelineSolved) return { roomState };
       const idx = Number(action.index);
-      if (idx < 0 || idx > 3) return { roomState };
-      next.computer.switches[idx] = next.computer.switches[idx] ? 0 : 1;
+      const dir = Number(action.dir);
+      const targetIdx = idx + dir;
+      if (idx < 0 || idx > 3 || targetIdx < 0 || targetIdx > 3) return { roomState };
+      const arr = next.computer.timelineOrder;
+      const tmp = arr[idx];
+      arr[idx] = arr[targetIdx];
+      arr[targetIdx] = tmp;
       return { roomState: next, sound: 'click' };
     }
 
-    case 'COMP_SUBMIT_SWITCHES': {
-      if (!next.computer.codeSolved || next.computer.solved) return { roomState };
-      const sol = mission.computer.switchesPuzzle.solution;
-      if (next.computer.switches.every((v, i) => v === sol[i])) {
-        next.computer.solved = true;
+    case 'COMP_SUBMIT_TIMELINE': {
+      if (next.computer.timelineSolved) return { roomState };
+      const ok = next.computer.timelineOrder.every((id, i) => id === mission.computer.timelineOrder[i]);
+      if (ok) {
+        next.computer.timelineSolved = true;
+        upsertNotebook(next.notebook, {
+          id: 'comp-timeline',
+          roomId: 'computer',
+          roomLabel: 'Room 5 · Computer',
+          title: 'Storm Timeline Sorted',
+          facts: [
+            `Order: ${mission.computer.timelineOrder.map((id) => mission.computer.events.find((e) => e.id === id)?.title).join(' → ')}`,
+            `Timeline Code: ${mission.computer.timelineCode}`,
+          ],
+        });
+        return {
+          roomState: next,
+          sound: 'success',
+          sectorId: 'computer',
+          logs: [`Storm timeline reconstructed! Timeline Code revealed: ${mission.computer.timelineCode}.`],
+          toast: { tone: 'teal', text: `Timeline Code: ${mission.computer.timelineCode}!` },
+        };
+      }
+      return {
+        roomState: next,
+        sound: 'error',
+        wrongAttempt: true,
+        toast: { tone: 'crimson', text: 'Events are not in chronological time order! Check your Mission Notebook timestamps.' },
+      };
+    }
+
+    case 'COMP_SUBMIT_PASSWORD': {
+      if (next.computer.passwordSolved) return { roomState };
+      if (!next.computer.logsSolved || !next.computer.timelineSolved) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Complete both Crew Logs and Storm Timeline before assembling the password!' },
+        };
+      }
+      const enteredPasscode = normalizeText(action.starPasscode);
+      const expectedPasscode = normalizeText(mission.stars.passcode);
+      const enteredPw = normalizeText(action.password);
+      const expectedPw = normalizeText(mission.computer.expectedPassword);
+
+      if (enteredPasscode === expectedPasscode && enteredPw === expectedPw) {
+        next.computer.passwordSolved = true;
+        upsertNotebook(next.notebook, {
+          id: 'comp-complete',
+          roomId: 'computer',
+          roomLabel: 'Room 5 · Computer',
+          title: 'Pod Bay Unlocked',
+          facts: [
+            `Star Room Passcode: ${mission.stars.passcode}`,
+            `Master Password: ${mission.computer.expectedPassword}`,
+            `Authorization: ${mission.computer.keyName}`,
+          ],
+        });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'computer',
           solvedSubsystem: 'Main Computer',
-          logs: ['Main Computer unlocked! The North door to the Escape Pod Bay just slid open!'],
-          toast: { tone: 'teal', text: 'Escape Pod Bay door is now OPEN!' },
+          logs: ['SOL: Pod Launch Authorization confirmed! Escape Pod Bay Airlock is OPEN!'],
+          toast: { tone: 'teal', text: 'Main Computer unlocked! Escape Pod Bay OPEN!' },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Make all 3 lights GREEN AND follow Key Master extra rule!' },
+        toast: { tone: 'crimson', text: 'Wrong Star Room Passcode or Master Password! Check Key Master’s format.' },
       };
     }
 
-    // --- ROOM 6: ESCAPE POD BAY ---
-    case 'POD_SUBMIT_WORD': {
-      if (!isLaunchBayUnlocked(next) || next.launchBay.codeSolved) return { roomState };
-      const word = String(action.word || '').trim().toUpperCase();
-      if (word === mission.launchBay.launchWord) {
-        next.launchBay.codeSolved = true;
+    // =====================================================
+    // ROOM 6: ESCAPE POD BAY
+    // =====================================================
+    case 'POD_SUBMIT_CHECKLIST': {
+      if (next.launchBay.checklistSolved) return { roomState };
+      const answers = {
+        q1: String(action.q1 || ''),
+        q2: String(action.q2 || ''),
+        q3: String(action.q3 || ''),
+        q4: String(action.q4 || ''),
+      };
+      next.launchBay.checklistAnswers = answers;
+      let correct = 0;
+      for (const q of mission.launchBay.checklistQuestions) {
+        if (normalizeText(answers[q.id]) === normalizeText(q.answer)) {
+          correct++;
+        }
+      }
+      if (correct === mission.launchBay.checklistQuestions.length) {
+        next.launchBay.checklistSolved = true;
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'launchbay',
-          logs: ['Launch Pads powered up! Step onto all 4 glowing pads within 15 seconds!'],
-          toast: { tone: 'teal', text: 'Launch Pads ready! Step on all 4 pads within 15s!' },
+          logs: ['Pre-Flight Checklist 4/4 passed! Floor Launch Pads powered — step on all 4 pads in Key Master’s order!'],
+          toast: { tone: 'teal', text: 'Checklist complete! Step on the 4 floor pads in order!' },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wrong Launch Word! Ask Key Master.' },
+        toast: { tone: 'crimson', text: `${correct}/4 checklist items match! Open your Notebook tab to review.` },
       };
     }
 
     case 'POD_ACTIVATE_PAD': {
-      if (!next.launchBay.codeSolved || next.launchBay.launched) return { roomState };
+      if (!next.launchBay.checklistSolved || next.launchBay.launched) return { roomState };
       const padId = String(action.padId || '');
       if (!LAUNCH_PADS.some((p) => p.id === padId)) return { roomState };
 
       if (next.launchBay.windowStartedAt && now - next.launchBay.windowStartedAt >= POD_PAD_WINDOW_MS) {
         next.launchBay.pads = { PAD_1: null, PAD_2: null, PAD_3: null, PAD_4: null };
+        next.launchBay.activatedOrder = [];
         next.launchBay.windowStartedAt = null;
       }
 
@@ -385,10 +886,24 @@ export function reduceSpaceStationAction(roomState, action, mission, context = {
         return { roomState };
       }
 
+      const nextExpectedPad = mission.launchBay.padOrder[next.launchBay.activatedOrder.length];
+      if (padId !== nextExpectedPad) {
+        return {
+          roomState: next,
+          sound: 'error',
+          wrongAttempt: true,
+          toast: {
+            tone: 'crimson',
+            text: `${padId.replace('_', ' ')} is out of order! Ask Key Master for step #${next.launchBay.activatedOrder.length + 1}.`,
+          },
+        };
+      }
+
       if (!next.launchBay.windowStartedAt) {
         next.launchBay.windowStartedAt = now;
       }
       next.launchBay.pads[padId] = { by: playerName, at: now };
+      next.launchBay.activatedOrder.push(padId);
 
       const allLit = LAUNCH_PADS.every((p) => Boolean(next.launchBay.pads[p.id]));
       return {
@@ -396,18 +911,18 @@ export function reduceSpaceStationAction(roomState, action, mission, context = {
         sound: allLit ? 'success' : 'key',
         sectorId: 'launchbay',
         logs: allLit
-          ? ['All 4 Launch Pads are GREEN! Open Launch Console and press BLAST OFF!']
-          : [`${playerName} lit up ${padId.replace('_', ' ')}!`],
+          ? ['All 4 Launch Pads locked in sequence! Hit BLAST OFF!']
+          : [`${playerName} locked ${padId.replace('_', ' ')} (${next.launchBay.activatedOrder.length}/4)!`],
         toast: allLit ? { tone: 'teal', text: 'All 4 Pads GREEN! Press BLAST OFF!' } : undefined,
       };
     }
 
     case 'POD_LAUNCH': {
-      if (!next.launchBay.codeSolved || !areAllLaunchPadsLit(next)) {
+      if (!next.launchBay.checklistSolved || !areAllLaunchPadsLit(next)) {
         return {
           roomState: next,
           sound: 'error',
-          toast: { tone: 'crimson', text: 'Light up all 4 Escape Pod floor pads first!' },
+          toast: { tone: 'crimson', text: 'Step on all 4 Escape Pod floor pads in order first!' },
         };
       }
       next.launchBay.launched = true;
@@ -417,7 +932,7 @@ export function reduceSpaceStationAction(roomState, action, mission, context = {
         sound: 'launch',
         sectorId: 'launchbay',
         solvedSubsystem: 'Escape Pod Blast Off',
-        logs: ['BLAST OFF! The crew escaped Space Station Helios-9!'],
+        logs: ['SOL: BLAST OFF! The crew escaped Space Station Helios-9!'],
       };
     }
 
@@ -430,57 +945,207 @@ export function getSpaceStationHints(mission, roomState) {
   const m = mission;
   return [
     {
-      id: 'Power Room (West)',
-      solved: isPowerRoomSolved(roomState),
+      id: 'power-poster',
+      roomId: 'power',
+      roomTitle: 'Room 1: Power Room',
+      title: 'Torn Maintenance Log',
+      solved: Boolean(roomState?.power?.logSolved),
       tiers: [
-        `Look at the yellow wall sign in the Power Room (${m.power.patternName}).`,
-        `Mechanic has the 4 wire colors for ${m.power.patternName}, and Star Watcher has the breaker direction (${m.power.targetBreaker}).`,
-        `Answer: Wires [${m.power.targetWires.join(', ')}], Breaker ${m.power.targetBreaker}.`,
+        'Combine the 2 intact wall clues with Mechanic’s 2 torn-scrap clues.',
+        `Slot 1 starts with ${colorName(m.power.firstColor)}.`,
+        `Answer: ${m.power.row1Order.map(colorName).join(' → ')}.`,
       ],
     },
     {
-      id: 'Radio Room (East)',
-      solved: isRadioRoomSolved(roomState),
+      id: 'power-grid',
+      roomId: 'power',
+      roomTitle: 'Room 1: Power Room',
+      title: '4×4 Fuse Grid',
+      solved: Boolean(roomState?.power?.gridSolved),
       tiers: [
-        `Look at the blue wall sign in the Radio Room: Channel ${m.radio.channelName}, Icons ${m.radio.iconBurst}.`,
-        `Radio Helper knows Speed (${m.radio.targetSpeed}), Height (${m.radio.targetHeight}), and Rescue Word (${m.radio.rescueWord}). Plant Keeper knows the PIN (${m.radio.pin}).`,
-        `Answer: Speed ${m.radio.targetSpeed}, Height ${m.radio.targetHeight}, Word ${m.radio.rescueWord}, PIN ${m.radio.pin}.`,
+        'Solve the Torn Log first to lock Row 1, then ensure each row & column has Red, Blue, Green, Yellow once.',
+        `The highlighted diagonal cells hold colours converting to ${m.power.breakerSequence.join(', ')}.`,
+        `Answer Breaker Digits: ${m.power.breakerSequence.join(' → ')}.`,
       ],
     },
     {
-      id: 'Air & Garden Room (South-West)',
-      solved: isAirRoomSolved(roomState),
+      id: 'power-breakers',
+      roomId: 'power',
+      roomTitle: 'Room 1: Power Room',
+      title: 'Breaker Sequence',
+      solved: Boolean(roomState?.power?.breakersSolved),
       tiers: [
-        `Look at the green wall sign in the Air & Garden Room: ${m.air.plantIcon}.`,
-        `Plant Keeper has the 3 tank numbers for ${m.air.plantIcon}, and Mechanic has the Filter Color (${m.air.targetFilter}).`,
-        `Answer: Cool ${m.air.targetLevels.cool}, Mist ${m.air.targetLevels.mist}, Warm ${m.air.targetLevels.warm}, Filter ${m.air.targetFilter}.`,
+        'Read the 3 highlighted diagonal cells on the Fuse Grid using the Colour-to-Number key.',
+        `Key Master holds the Master Override switch (${m.power.masterSwitch}).`,
+        `Answer: Press ${m.power.breakerSequence.join(' → ')} with Master Switch ${m.power.masterSwitch}.`,
       ],
     },
     {
-      id: 'Star Room (South-East)',
-      solved: isStarRoomSolved(roomState),
+      id: 'radio-tuner',
+      roomId: 'radio',
+      roomTitle: 'Room 2: Radio Room',
+      title: 'Static Hunt',
+      solved: Boolean(roomState?.radio?.tunerSolved),
       tiers: [
-        `Look at the teal wall sign in the Star Room: ${m.stars.mapColor}.`,
-        `Star Watcher has 2 Main Stars and Tech Helper has 1 Bonus Star for ${m.stars.mapColor}.`,
-        `Answer: Click stars ${m.stars.targetStars.join(', ')}.`,
+        'Sweep the dial across 88–108 MHz; ignore the 60% decoy echo and hunt for 100% clarity.',
+        `Look inside the ${m.radio.activeBandLabel} band.`,
+        `Answer: Tune to ${m.radio.targetFreq.toFixed(1)} MHz.`,
       ],
     },
     {
-      id: 'Main Computer Room (North)',
-      solved: Boolean(roomState.computer.solved),
+      id: 'radio-decoder',
+      roomId: 'radio',
+      roomTitle: 'Room 2: Radio Room',
+      title: 'Garbled Message',
+      solved: Boolean(roomState?.radio?.decoderSolved),
       tiers: [
-        `Fix all 4 side rooms first so the North door slides open.`,
-        `Key Master has the 4-room code order (${m.computer.codeOrder.join(' → ')}) and the extra switch rule (${m.computer.switchesPuzzle.extraRuleLabel}).`,
-        `Answer: Code ${m.computer.combinedCode}, Switches [${m.computer.switchesPuzzle.solution.map((v) => (v ? 'ON' : 'OFF')).join(', ')}].`,
+        'Check Radio Helper’s card to see which scramble rule applies to your tuned MHz band.',
+        `Rule active: ${m.radio.scrambleTitle} on "${m.radio.garbledText}".`,
+        `Answer: ${m.radio.landmark}.`,
       ],
     },
     {
-      id: 'Escape Pod Bay (Far North)',
-      solved: Boolean(roomState.launchBay.launched),
+      id: 'radio-map',
+      roomId: 'radio',
+      roomTitle: 'Room 2: Radio Room',
+      title: 'Signal Triangulation',
+      solved: Boolean(roomState?.radio?.mapSolved),
       tiers: [
-        `Walk north after unlocking the Main Computer.`,
-        `Enter Key Master's Launch Word (${m.launchBay.launchWord}), then walk across all 4 glowing floor pads in 15 seconds (or tap them in the Launch Console).`,
-        `Launch Word: ${m.launchBay.launchWord}.`,
+        'Post Alpha is on the 3D wall sign, Post Beta is on Plant Keeper’s card, and Post Gamma is on Star Watcher’s card.',
+        `Toggle all 3 rays on the map — they cross inside ${m.radio.landmark}.`,
+        `Answer: Click Col ${m.radio.targetCoord.col}, Row ${m.radio.targetCoord.row} (${m.radio.rescueChannel}).`,
+      ],
+    },
+    {
+      id: 'garden-journal',
+      roomId: 'air',
+      roomTitle: 'Room 3: Air & Garden',
+      title: 'Plant Journal',
+      solved: Boolean(roomState?.air?.recipeSolved),
+      tiers: [
+        'Read the 2 Journal clues, the 3D Greenhouse wall plaque, Plant Keeper’s notes, and Mechanic’s note.',
+        `${plantName(m.air.mostWaterPlant)} drinks High water, and ${plantName(m.air.warmestPlant)} wants Warm air.`,
+        `Answers: Fern (${m.air.targetRecipe.FERN.light}/${m.air.targetRecipe.FERN.water}/${m.air.targetRecipe.FERN.warmth}), Orchid (${m.air.targetRecipe.ORCHID.light}/${m.air.targetRecipe.ORCHID.water}/${m.air.targetRecipe.ORCHID.warmth}), Cactus (${m.air.targetRecipe.CACTUS.light}/${m.air.targetRecipe.CACTUS.water}/${m.air.targetRecipe.CACTUS.warmth}).`,
+      ],
+    },
+    {
+      id: 'garden-recipe',
+      roomId: 'air',
+      roomTitle: 'Room 3: Air & Garden',
+      title: 'Habitat Controls',
+      solved: Boolean(roomState?.air?.recipeSolved),
+      tiers: [
+        'Each of the 3 plants uses one Light, one Water, and one Warmth level with no repeats.',
+        `Use the Plant Journal scratchpad and check Plant Keeper + Mechanic’s cards.`,
+        `Exact settings — Fern: ${m.air.targetRecipe.FERN.light}/${m.air.targetRecipe.FERN.water}/${m.air.targetRecipe.FERN.warmth}; Orchid: ${m.air.targetRecipe.ORCHID.light}/${m.air.targetRecipe.ORCHID.water}/${m.air.targetRecipe.ORCHID.warmth}; Cactus: ${m.air.targetRecipe.CACTUS.light}/${m.air.targetRecipe.CACTUS.water}/${m.air.targetRecipe.CACTUS.warmth}.`,
+      ],
+    },
+    {
+      id: 'garden-bloom',
+      roomId: 'air',
+      roomTitle: 'Room 3: Air & Garden',
+      title: 'Bloom Pattern',
+      solved: Boolean(roomState?.air?.bloomSolved),
+      tiers: [
+        'Spot how the coloured flowers repeat (Alternating, Mirror, or Double-Beat — see Tech Helper’s card).',
+        `Pattern rule: ${m.air.patternName}.`,
+        `Answer: ${bloomName(m.air.accessColor)}.`,
+      ],
+    },
+    {
+      id: 'star-myth',
+      roomId: 'stars',
+      roomTitle: 'Room 4: Star Room',
+      title: 'Constellation Myth',
+      solved: Boolean(roomState?.stars?.constellationSolved),
+      tiers: [
+        'Match the 4 mythic names in the story to real star names using Star Watcher’s translation chart.',
+        `Start at ${m.stars.mythMap[0].starName} and follow the 4 steps in order.`,
+        `Star Path: ${m.stars.mythMap.map((x) => x.starName).join(' → ')}.`,
+      ],
+    },
+    {
+      id: 'star-constellation',
+      roomId: 'stars',
+      roomTitle: 'Room 4: Star Room',
+      title: 'Draw Constellation',
+      solved: Boolean(roomState?.stars?.constellationSolved),
+      tiers: [
+        'Click the 4 stars from the Constellation Myth in exact 1 → 2 → 3 → 4 order.',
+        `1st star is ${m.stars.mythMap[0].starName}, 4th star is ${m.stars.mythMap[3].starName}.`,
+        `Click in order: ${m.stars.mythMap.map((x) => x.starName).join(' → ')}.`,
+      ],
+    },
+    {
+      id: 'star-mirror',
+      roomId: 'stars',
+      roomTitle: 'Room 4: Star Room',
+      title: 'Mirror Sky',
+      solved: Boolean(roomState?.stars?.mirrorSolved),
+      tiers: [
+        'Check Tech Helper’s card to see how the dome lens is flipped.',
+        `Flip ${m.stars.targetStarName} (Col ${m.stars.targetStarCoord.col}, Row ${m.stars.targetStarCoord.row}) using ${m.stars.mirrorAxisLabel}.`,
+        `Answer: Click Col ${m.stars.mirroredTarget.col}, Row ${m.stars.mirroredTarget.row} (Passcode ${m.stars.passcode}).`,
+      ],
+    },
+    {
+      id: 'comp-logs',
+      roomId: 'computer',
+      roomTitle: 'Room 5: Main Computer',
+      title: 'Crew Logs',
+      solved: Boolean(roomState?.computer?.logsSolved),
+      tiers: [
+        'Combine the Crew Log clues with Mechanic’s, Plant Keeper’s, and Star Watcher’s cards.',
+        `Mascot is ${m.computer.mascotName}; check Star Watcher’s Almanac offset for the day.`,
+        `Answer: Mascot ${m.computer.mascot}, Launch Day ${m.computer.launchDay}.`,
+      ],
+    },
+    {
+      id: 'comp-timeline',
+      roomId: 'computer',
+      roomTitle: 'Room 5: Main Computer',
+      title: 'Incident Timeline',
+      solved: Boolean(roomState?.computer?.timelineSolved),
+      tiers: [
+        'Open your Mission Notebook tab to check the exact storm timestamp recorded in Rooms 1–4.',
+        `Radio Helper and Tech Helper also confirm the first and last events.`,
+        `Earliest → Latest spells Timeline Code: ${m.computer.timelineCode}.`,
+      ],
+    },
+    {
+      id: 'comp-password',
+      roomId: 'computer',
+      roomTitle: 'Room 5: Main Computer',
+      title: 'Password Assembly',
+      solved: Boolean(roomState?.computer?.passwordSolved),
+      tiers: [
+        'Use the Room 4 Mirror Sky Passcode and ask Key Master for the password template order.',
+        `Template: ${m.computer.templateLabel}.`,
+        `Answer: Passcode ${m.stars.passcode}, Password ${m.computer.expectedPassword}.`,
+      ],
+    },
+    {
+      id: 'pod-checklist',
+      roomId: 'launchbay',
+      roomTitle: 'Room 6: Escape Pod Bay',
+      title: 'Pre-Flight Checklist',
+      solved: Boolean(roomState?.launchBay?.checklistSolved),
+      tiers: [
+        'Open your Mission Notebook tab — all 4 checklist facts are saved there from Rooms 1–4!',
+        `First Fuse: ${colorName(m.power.firstColor)} · Landmark: ${m.radio.landmark}.`,
+        `Answers: ${colorName(m.power.firstColor)} | ${m.radio.landmark} | ${plantName(m.air.mostWaterPlant)} | ${m.stars.mirrorAxis}.`,
+      ],
+    },
+    {
+      id: 'pod-launch',
+      roomId: 'launchbay',
+      roomTitle: 'Room 6: Escape Pod Bay',
+      title: 'Synchronized Launch',
+      solved: Boolean(roomState?.launchBay?.launched),
+      tiers: [
+        'Complete the Pre-Flight Checklist to see which badge (Sun/Star/Moon/Comet) is on each floor pad.',
+        `Ask Key Master for the exact badge sequence (${m.launchBay.badgeOrder.join(' → ')}).`,
+        `Step Order: ${m.launchBay.padOrder.map((p) => p.replace('_', ' ')).join(' → ')}, then press BLAST OFF!`,
       ],
     },
   ];

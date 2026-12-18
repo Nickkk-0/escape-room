@@ -1,13 +1,25 @@
 /**
  * Persistent Full-Viewport 3D Game Shell & Floating Roblox-Style HUD.
- * Mounts <canvas id="world-canvas"> and <canvas id="world-overlay"> ONCE when entering 'playing',
- * updating only HUD pills, modals, chat log, and clue drawer on state changes.
+ * Includes Room Entry Banner, Airlock Fade Curtain, Auto-Updating Notebook Tab,
+ * Embedded Per-Puzzle Hints, and Mobile/iPad Touch Joystick.
  */
 
 import { audio } from '../core/audio.js';
 import { getAccessibleRoleIds, getRemainingSeconds } from '../core/engine.js';
+import { getRoomMeta } from '../engine3d/stationMap.js';
 import { WorldController } from '../engine3d/worldController.js';
 import { escapeHtml, formatTimeClock } from './dom.js';
+
+function detectTouchCapability() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.('(pointer: coarse)')?.matches ||
+      window.matchMedia?.('(hover: none)')?.matches ||
+      navigator.maxTouchPoints > 0 ||
+      'ontouchstart' in window ||
+      window.innerWidth <= 1024,
+  );
+}
 
 export function mountGameView(
   root,
@@ -17,25 +29,34 @@ export function mountGameView(
   let activeHotspotId = null;
   let hintsOpen = false;
   let drawerOpen = false;
-  let drawerTab = 'clues'; // 'clues' | 'notes'
+  let drawerTab = 'clues'; // 'clues' | 'notebook' | 'notes'
   let activeClueRoleId = null;
   let lastSeenRadioId = session.radio[session.radio.length - 1]?.id || null;
+  let touchMode = detectTouchCapability();
+  let chatCollapsed = typeof window !== 'undefined' && ((touchMode && window.innerHeight <= 760) || window.innerWidth <= 820);
+  let bannerTimer = null;
+  let fadeTimer = null;
 
   const meInit = session.players.find((p) => p.id === myId) || session.players[0];
 
   root.innerHTML = `
-    <div class="world-stage" id="world-stage">
+    <div class="world-stage ${touchMode ? 'touch-mode' : ''}" id="world-stage">
       <canvas id="world-canvas" class="world-canvas"></canvas>
       <canvas id="world-overlay" class="world-overlay"></canvas>
+
+      <!-- Airlock Transition Curtain & Room Entry Banner -->
+      <div class="room-fade-curtain" id="room-fade-curtain" aria-hidden="true"></div>
+      <div class="room-entry-banner" id="room-entry-banner" aria-live="polite"></div>
 
       <!-- Top Floating HUD -->
       <header class="hud-floating-top">
         <div class="hud-group">
           <div class="hud-pill">
-            <span class="led led-teal"></span>
-            <span class="hud-room-name" id="hud-current-room">Main Hall</span>
+            <span class="led led-teal" id="hud-room-led"></span>
+            <span class="hud-room-name" id="hud-current-room">Power Room</span>
           </div>
           <div class="hud-pill hud-wing-pips" id="hud-pips"></div>
+          <div class="hud-pill hud-crew-pill" id="hud-crew-loc" hidden></div>
         </div>
 
         <div class="hud-group">
@@ -46,6 +67,9 @@ export function mountGameView(
 
         <div class="hud-group">
           <span class="chip chip-teal" id="hud-net-chip">${escapeHtml(networkStatus)}</span>
+          <button type="button" class="btn btn-sm ${touchMode ? 'btn-teal' : ''}" id="hud-joystick-btn" title="Toggle On-Screen Touch Joystick">
+            ${touchMode ? 'Joystick: ON' : 'Joystick'}
+          </button>
           <button type="button" class="btn btn-sm" id="hud-hints-btn">Hints (0)</button>
           <button type="button" class="btn btn-sm btn-ghost" id="hud-mute-btn">${audio.muted ? 'Muted' : 'Sound'}</button>
           <button type="button" class="btn btn-sm btn-ghost" id="hud-leave-btn">Exit</button>
@@ -60,48 +84,62 @@ export function mountGameView(
       </div>
 
       <!-- Bottom-Left Roblox Chat & Emote Bar -->
-      <div class="hud-chat-box">
-        <div class="hud-chat-log" id="hud-chat-log"></div>
-        <form class="hud-chat-form" id="hud-chat-form">
-          <input id="hud-chat-input" class="input" maxlength="160" placeholder="Say something (shows bubble)..." />
-          <button type="submit" class="btn btn-teal btn-sm">Send</button>
-        </form>
-        <div class="hud-quick-emotes">
-          <button type="button" class="btn btn-sm btn-ghost" id="btn-wave-emote">[F] Wave</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="btn-ping-help">Call Crew Here</button>
+      <div class="hud-chat-box ${chatCollapsed ? 'collapsed' : ''}" id="hud-chat-box">
+        <div class="hud-chat-header">
+          <span class="config-label" style="margin:0;">Crew Radio</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-chat" style="min-height:24px; padding:0 8px; font-size:11px;">
+            ${chatCollapsed ? 'Show Chat' : 'Hide'}
+          </button>
+        </div>
+        <div class="hud-chat-body">
+          <div class="hud-chat-log" id="hud-chat-log"></div>
+          <form class="hud-chat-form" id="hud-chat-form">
+            <input id="hud-chat-input" class="input" maxlength="160" placeholder="Say something (shows bubble)..." />
+            <button type="submit" class="btn btn-teal btn-sm">Send</button>
+          </form>
+          <div class="hud-quick-emotes">
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-wave-emote">[F] Wave</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-ping-help">Call Crew Here</button>
+          </div>
         </div>
       </div>
 
-      <!-- Bottom-Right Clue Card Toggle & Controls Legend -->
+      <!-- Bottom-Right Clue Card & Notebook Toggle + Controls Legend -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          WASD Move · Space Jump · Drag Look · Q/R Turn Cam · E Open · F Wave
+          WASD Move · Space Jump · Drag Look · Q/R Turn Cam · E Open · Tab Notebook
         </div>
         <button type="button" class="btn btn-primary" id="btn-toggle-clues">
-          Open Clue Card &amp; Notes
+          Clue Cards &amp; Notebook
         </button>
       </div>
 
-      <!-- Mobile Touch Controls -->
-      <div class="mobile-touch-controls">
+      <!-- Mobile & iPad Touch Joystick + Action Buttons -->
+      <div class="mobile-touch-controls" aria-label="Touch Controls">
         <div class="touch-joystick-pad" id="touch-joystick-pad" aria-label="Movement Joystick">
+          <span class="joy-dir joy-n" aria-hidden="true">▲</span>
+          <span class="joy-dir joy-s" aria-hidden="true">▼</span>
+          <span class="joy-dir joy-w" aria-hidden="true">◀</span>
+          <span class="joy-dir joy-e" aria-hidden="true">▶</span>
           <div class="touch-joystick-knob" id="touch-joystick-knob"></div>
         </div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-teal" id="btn-mobile-jump">Jump</button>
-          <button type="button" class="btn btn-primary" id="btn-mobile-use" disabled>Use</button>
+        <div class="touch-action-cluster">
+          <button type="button" class="btn btn-ghost touch-action-btn" id="btn-mobile-wave">Wave</button>
+          <button type="button" class="btn btn-teal touch-action-btn" id="btn-mobile-jump">Jump</button>
+          <button type="button" class="btn btn-primary touch-action-btn" id="btn-mobile-use" disabled>Use</button>
         </div>
       </div>
 
-      <!-- Slide-Over Clue Card & Shared Notes Drawer -->
-      <aside class="clue-drawer" id="clue-drawer" hidden aria-label="Clue Cards and Shared Notes">
+      <!-- Slide-Over Clue Card, Notebook & Shared Notes Drawer -->
+      <aside class="clue-drawer" id="clue-drawer" hidden aria-label="Clue Cards, Notebook, and Notes">
         <div class="drawer-header">
-          <strong style="font-size:15px;">Crew Clue Cards &amp; Notes</strong>
+          <strong style="font-size:15px;">Crew Drawer</strong>
           <button type="button" class="btn btn-sm btn-ghost" id="btn-close-drawer">Close</button>
         </div>
         <div class="deck-tabs">
           <button type="button" class="deck-tab active" data-drawer-tab="clues">Clue Cards</button>
-          <button type="button" class="deck-tab" data-drawer-tab="notes">Shared Notes</button>
+          <button type="button" class="deck-tab" data-drawer-tab="notebook" id="tab-notebook-btn">Notebook (1)</button>
+          <button type="button" class="deck-tab" data-drawer-tab="notes">Notes</button>
         </div>
         <div class="drawer-body" id="clue-drawer-body"></div>
       </aside>
@@ -113,6 +151,35 @@ export function mountGameView(
 
   const glCanvas = root.querySelector('#world-canvas');
   const overlayCanvas = root.querySelector('#world-overlay');
+  const worldStage = root.querySelector('#world-stage');
+
+  function showRoomBanner(roomMeta, withFade = false) {
+    if (!roomMeta) return;
+    const banner = root.querySelector('#room-entry-banner');
+    const curtain = root.querySelector('#room-fade-curtain');
+
+    if (withFade && curtain) {
+      if (fadeTimer) window.clearTimeout(fadeTimer);
+      curtain.classList.add('active');
+      fadeTimer = window.setTimeout(() => {
+        curtain.classList.remove('active');
+      }, 240);
+    }
+
+    if (banner) {
+      if (bannerTimer) window.clearTimeout(bannerTimer);
+      banner.style.setProperty('--room-accent', roomMeta.color || '#e8a435');
+      banner.innerHTML = `
+        <div class="room-banner-kicker">ROOM 0${roomMeta.index} / 06</div>
+        <div class="room-banner-title">${escapeHtml(roomMeta.name)}</div>
+        <div class="room-banner-sub">${escapeHtml(roomMeta.solCue || '')}</div>
+      `;
+      banner.classList.add('visible');
+      bannerTimer = window.setTimeout(() => {
+        banner.classList.remove('visible');
+      }, 3600);
+    }
+  }
 
   const world = new WorldController({
     glCanvas,
@@ -134,9 +201,15 @@ export function mountGameView(
         payload: { type: 'POD_ACTIVATE_PAD', padId },
       });
     },
-    onRoomChange: (roomMeta) => {
+    onRoomChange: (roomMeta, didTransition) => {
       const roomLbl = root.querySelector('#hud-current-room');
+      const roomLed = root.querySelector('#hud-room-led');
       if (roomLbl) roomLbl.textContent = roomMeta.name;
+      if (roomLed) roomLed.style.background = roomMeta.color || '';
+      if (didTransition) {
+        audio.playSuccess();
+        showRoomBanner(roomMeta, true);
+      }
       onDispatch({
         type: 'SET_SECTOR',
         playerId: myId,
@@ -148,18 +221,28 @@ export function mountGameView(
 
   function updateClock(latestSession) {
     const timerEl = root.querySelector('#hud-timer');
-    if (!timerEl) return;
-    const rem = getRemainingSeconds(latestSession);
-    if (rem === null) {
-      timerEl.textContent = 'UNTIMED';
-      timerEl.classList.remove('critical');
-      return;
+    if (timerEl) {
+      const rem = getRemainingSeconds(latestSession);
+      if (rem === null) {
+        timerEl.textContent = 'UNTIMED';
+        timerEl.classList.remove('critical');
+      } else {
+        timerEl.textContent = formatTimeClock(rem);
+        timerEl.classList.toggle('critical', rem <= 180);
+      }
     }
-    timerEl.textContent = formatTimeClock(rem);
-    timerEl.classList.toggle('critical', rem <= 180);
+    const podChip = root.querySelector('#pod-window-chip');
+    if (podChip && latestSession.roomState?.launchBay?.windowStartedAt && !latestSession.roomState?.launchBay?.launched) {
+      const remSec = Math.max(0, Math.ceil((20000 - (Date.now() - latestSession.roomState.launchBay.windowStartedAt)) / 1000));
+      podChip.textContent = `${remSec}s left`;
+    }
   }
 
   function renderTopHud() {
+    const curMeta = getRoomMeta(world.currentRoomId);
+    const roomLbl = root.querySelector('#hud-current-room');
+    if (roomLbl) roomLbl.textContent = curMeta.name;
+
     const pipsEl = root.querySelector('#hud-pips');
     if (pipsEl && session.roomState) {
       const pips = roomPlugin.getProgressPips(session.roomState);
@@ -167,6 +250,33 @@ export function mountGameView(
         .map((p) => `<span class="wing-pip ${p.state}" title="${escapeHtml(p.title)}">${escapeHtml(p.code)}</span>`)
         .join('');
     }
+
+    const crewLocEl = root.querySelector('#hud-crew-loc');
+    if (crewLocEl) {
+      const connected = session.players.filter((p) => p.connected !== false);
+      if (connected.length > 1) {
+        const counts = new Map();
+        for (const p of connected) {
+          const rid = p.id === myId ? world.currentRoomId : p.sectorId || 'power';
+          const rm = getRoomMeta(rid);
+          counts.set(rm.code, (counts.get(rm.code) || 0) + 1);
+        }
+        const summary = Array.from(counts.entries())
+          .map(([code, n]) => `${n} in ${code}`)
+          .join(' · ');
+        crewLocEl.hidden = false;
+        crewLocEl.textContent = summary;
+      } else {
+        crewLocEl.hidden = true;
+      }
+    }
+
+    const nbTab = root.querySelector('#tab-notebook-btn');
+    if (nbTab) {
+      const count = session.roomState?.notebook?.length || 0;
+      nbTab.textContent = `Notebook (${count})`;
+    }
+
     const hintsBtn = root.querySelector('#hud-hints-btn');
     if (hintsBtn) {
       hintsBtn.textContent = `Hints (${session.stats.hintsUsedCount})`;
@@ -188,7 +298,6 @@ export function mountGameView(
       .join('');
     logEl.scrollTop = logEl.scrollHeight;
 
-    // Trigger Roblox speech bubbles for newly arrived chat messages!
     const latest = session.radio[session.radio.length - 1];
     if (latest && latest.id !== lastSeenRadioId) {
       const prevIdx = session.radio.findIndex((item) => item.id === lastSeenRadioId);
@@ -260,13 +369,38 @@ export function mountGameView(
           renderDrawer();
         });
       });
+    } else if (drawerTab === 'notebook') {
+      const entries = session.roomState?.notebook || [];
+      body.innerHTML = `
+        <div class="notebook-list">
+          <p class="dossier-note">Key facts discovered in Rooms 1–5 are saved here automatically for later puzzles and the Escape Pod checklist.</p>
+          ${
+            entries.length === 0
+              ? `<p class="dossier-note">No entries yet.</p>`
+              : entries
+                  .map(
+                    (entry) => `
+                  <div class="notebook-card">
+                    <div class="notebook-card-head">
+                      <span class="chip chip-amber">${escapeHtml(entry.roomLabel || 'Log')}</span>
+                      <strong>${escapeHtml(entry.title)}</strong>
+                    </div>
+                    <ul class="clue-bullet-list" style="margin-top:6px;">
+                      ${(entry.facts || []).map((f) => `<li>${escapeHtml(f)}</li>`).join('')}
+                    </ul>
+                  </div>`,
+                  )
+                  .join('')
+          }
+        </div>
+      `;
     } else {
       const draft = body.querySelector('#pin-input')?.value || '';
       body.innerHTML = `
         <div class="pinboard-wrap">
-          <p class="dossier-note">Save codes or clues here for the whole crew to read.</p>
+          <p class="dossier-note">Jot down quick team notes or observations for everyone to see.</p>
           <form id="pin-form" class="pin-form">
-            <input id="pin-input" class="input" maxlength="160" placeholder="Type clue or code..." value="${escapeHtml(draft)}"/>
+            <input id="pin-input" class="input" maxlength="160" placeholder="Type clue or note..." value="${escapeHtml(draft)}"/>
             <button type="submit" class="btn btn-primary btn-sm">Save</button>
           </form>
           <div class="pin-list">
@@ -305,6 +439,43 @@ export function mountGameView(
     }
   }
 
+  function renderHintBoxHtml(sub, tierNames) {
+    const unlocked = session.hintsUsed.filter((h) => h.subsystemId === sub.id).map((h) => h.tier);
+    const nextTier = [1, 2, 3].find((t) => !unlocked.includes(t));
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div>
+          <strong>${escapeHtml(sub.title || sub.id)}</strong>
+          ${sub.roomTitle ? `<div class="dossier-note" style="font-size:11px;">${escapeHtml(sub.roomTitle)}</div>` : ''}
+        </div>
+        ${
+          sub.solved
+            ? `<span class="chip chip-teal">Solved</span>`
+            : nextTier
+              ? `<button type="button" class="btn btn-sm" data-hint-sub="${escapeHtml(sub.id)}" data-hint-tier="${nextTier}">Show ${tierNames[nextTier]}</button>`
+              : `<span class="chip chip-amber">All Shown</span>`
+        }
+      </div>
+      ${[1, 2, 3]
+        .filter((t) => unlocked.includes(t))
+        .map((t) => `<div class="hint-tier-box"><strong>${tierNames[t]}:</strong> ${escapeHtml(sub.tiers[t - 1])}</div>`)
+        .join('')}
+    `;
+  }
+
+  function bindHintButtons(container) {
+    container.querySelectorAll('[data-hint-sub]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        onDispatch({
+          type: 'REQUEST_HINT',
+          playerId: myId,
+          subsystemId: btn.getAttribute('data-hint-sub'),
+          tier: Number(btn.getAttribute('data-hint-tier')),
+        });
+      });
+    });
+  }
+
   function renderModal() {
     const modalRoot = root.querySelector('#game-modal-root');
     if (!modalRoot) return;
@@ -315,8 +486,13 @@ export function mountGameView(
       return;
     }
 
+    const tierNames = { 1: 'Hint 1: Nudge', 2: 'Hint 2: Clear Clue', 3: 'Hint 3: Answer' };
+    const allHints = roomPlugin.getHints(session.mission, session.roomState);
+
     if (hintsOpen) {
-      const subsystems = roomPlugin.getHints(session.mission, session.roomState);
+      const visibleHints = allHints.filter(
+        (sub) => !sub.roomId || !roomPlugin.isRoomUnlocked || roomPlugin.isRoomUnlocked(session.roomState, sub.roomId),
+      );
       const penaltyNote =
         session.config.hintPenaltySeconds > 0
           ? `Each hint deducts ${Math.round(session.config.hintPenaltySeconds / 60)} minutes from the timer.`
@@ -325,35 +501,12 @@ export function mountGameView(
         <div class="modal-backdrop" id="hints-modal-backdrop">
           <div class="plate modal-card" role="dialog" aria-modal="true">
             <div class="modal-header">
-              <h2 style="font-size:17px;">Crew Hints</h2>
+              <h2 style="font-size:17px;">Crew Hints (Unlocked Rooms)</h2>
               <button type="button" class="btn btn-sm btn-ghost" id="hints-modal-close">Close</button>
             </div>
             <div class="modal-body">
               <p class="dossier-note" style="margin-bottom:12px;">${escapeHtml(penaltyNote)}</p>
-              ${subsystems
-                .map((sub) => {
-                  const unlocked = session.hintsUsed.filter((h) => h.subsystemId === sub.id).map((h) => h.tier);
-                  const nextTier = [1, 2, 3].find((t) => !unlocked.includes(t));
-                  const tierNames = { 1: 'Hint 1: Gentle Nudge', 2: 'Hint 2: Clear Clue', 3: 'Hint 3: Exact Answer' };
-                  return `
-                    <div class="hint-subsystem">
-                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <strong>${escapeHtml(sub.id)}</strong>
-                        ${
-                          sub.solved
-                            ? `<span class="chip chip-teal">Solved</span>`
-                            : nextTier
-                              ? `<button type="button" class="btn btn-sm" data-hint-sub="${escapeHtml(sub.id)}" data-hint-tier="${nextTier}">Show ${tierNames[nextTier]}</button>`
-                              : `<span class="chip chip-amber">All Shown</span>`
-                        }
-                      </div>
-                      ${[1, 2, 3]
-                        .filter((t) => unlocked.includes(t))
-                        .map((t) => `<div class="hint-tier-box"><strong>${tierNames[t]}:</strong> ${escapeHtml(sub.tiers[t - 1])}</div>`)
-                        .join('')}
-                    </div>`;
-                })
-                .join('')}
+              ${visibleHints.map((sub) => `<div class="hint-subsystem">${renderHintBoxHtml(sub, tierNames)}</div>`).join('')}
             </div>
           </div>
         </div>
@@ -368,29 +521,21 @@ export function mountGameView(
           renderModal();
         }
       });
-      modalRoot.querySelectorAll('[data-hint-sub]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          onDispatch({
-            type: 'REQUEST_HINT',
-            playerId: myId,
-            subsystemId: btn.getAttribute('data-hint-sub'),
-            tier: Number(btn.getAttribute('data-hint-tier')),
-          });
-        });
-      });
+      bindHintButtons(modalRoot);
       return;
     }
 
-    // Preserve any text the player is currently typing inside modal inputs
     const savedInputValues = new Map();
     const focusedId = document.activeElement?.id || '';
-    modalRoot.querySelectorAll('input').forEach((inp) => {
+    modalRoot.querySelectorAll('input:not([type="range"]), select[data-preserve-value]').forEach((inp) => {
       if (inp.id && !inp.disabled) {
         savedInputValues.set(inp.id, inp.value);
       }
     });
 
     const panel = roomPlugin.renderPanel(activeHotspotId, session.roomState, session.mission);
+    const matchedHint = allHints.find((h) => h.id === activeHotspotId);
+
     modalRoot.innerHTML = `
       <div class="modal-backdrop" id="panel-modal-backdrop">
         <div class="plate modal-card" role="dialog" aria-modal="true">
@@ -400,6 +545,11 @@ export function mountGameView(
           </div>
           <div class="modal-body" id="panel-modal-body">
             ${panel.html}
+            ${
+              matchedHint
+                ? `<div class="modal-inline-hint">${renderHintBoxHtml(matchedHint, tierNames)}</div>`
+                : ''
+            }
           </div>
         </div>
       </div>
@@ -431,18 +581,26 @@ export function mountGameView(
     if (bodyEl) {
       roomPlugin.bindPanelEvents(bodyEl, {
         currentSectorId: world.currentRoomId,
+        mission: session.mission,
         dispatchRoomAction: (payload) => {
           onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload });
         },
       });
+      bindHintButtons(bodyEl);
     }
   }
 
-  // Wire static shell buttons (only once!)
+  // Wire static shell buttons
   root.querySelector('#hud-leave-btn')?.addEventListener('click', onLeave);
   root.querySelector('#hud-mute-btn')?.addEventListener('click', (e) => {
     const muted = audio.toggleMute();
     e.currentTarget.textContent = muted ? 'Muted' : 'Sound';
+  });
+  root.querySelector('#hud-joystick-btn')?.addEventListener('click', (e) => {
+    touchMode = !touchMode;
+    worldStage?.classList.toggle('touch-mode', touchMode);
+    e.currentTarget.textContent = touchMode ? 'Joystick: ON' : 'Joystick';
+    e.currentTarget.classList.toggle('btn-teal', touchMode);
   });
   root.querySelector('#hud-hints-btn')?.addEventListener('click', () => {
     hintsOpen = true;
@@ -458,6 +616,11 @@ export function mountGameView(
   });
   root.querySelector('#btn-ping-help')?.addEventListener('click', () => {
     onDispatch({ type: 'PING_SECTOR', playerId: myId, sectorId: world.currentRoomId });
+  });
+  root.querySelector('#btn-toggle-chat')?.addEventListener('click', (e) => {
+    chatCollapsed = !chatCollapsed;
+    root.querySelector('#hud-chat-box')?.classList.toggle('collapsed', chatCollapsed);
+    e.currentTarget.textContent = chatCollapsed ? 'Show Chat' : 'Hide';
   });
   root.querySelector('#btn-toggle-clues')?.addEventListener('click', () => {
     drawerOpen = !drawerOpen;
@@ -484,7 +647,7 @@ export function mountGameView(
     onDispatch({ type: 'SEND_RADIO', playerId: myId, text });
   });
 
-  // Mobile Touch Joystick & Action Buttons
+  // Mobile & iPad Virtual Joystick + Action Buttons
   const joyPad = root.querySelector('#touch-joystick-pad');
   const joyKnob = root.querySelector('#touch-joystick-knob');
   if (joyPad && joyKnob) {
@@ -493,7 +656,7 @@ export function mountGameView(
       const rect = joyPad.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      const maxR = rect.width / 2 - 14;
+      const maxR = Math.max(24, rect.width / 2 - 16);
       let dx = clientX - cx;
       let dy = clientY - cy;
       const dist = Math.hypot(dx, dy);
@@ -505,16 +668,23 @@ export function mountGameView(
       world.setTouchMove(dx / maxR, dy / maxR);
     };
     joyPad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       e.stopPropagation();
       joyPointerId = e.pointerId;
-      joyPad.setPointerCapture(e.pointerId);
+      try {
+        joyPad.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture unsupported
+      }
       updateStick(e.clientX, e.clientY);
     });
     joyPad.addEventListener('pointermove', (e) => {
       if (e.pointerId !== joyPointerId) return;
+      e.stopPropagation();
       updateStick(e.clientX, e.clientY);
     });
-    const resetStick = () => {
+    const resetStick = (e) => {
+      if (joyPointerId !== null && e.pointerId !== undefined && e.pointerId !== joyPointerId) return;
       joyPointerId = null;
       joyKnob.style.transform = 'translate(-50%, -50%)';
       world.setTouchMove(0, 0);
@@ -522,10 +692,12 @@ export function mountGameView(
     joyPad.addEventListener('pointerup', resetStick);
     joyPad.addEventListener('pointercancel', resetStick);
   }
+
   root.querySelector('#btn-mobile-jump')?.addEventListener('click', () => world.triggerJump());
   root.querySelector('#btn-mobile-use')?.addEventListener('click', () => world.triggerInteract());
+  root.querySelector('#btn-mobile-wave')?.addEventListener('click', () => world.triggerWave());
 
-  // Tab shortcut opens/closes Clue Cards cleanly (outside inputs)
+  // Tab shortcut opens/closes Clue Drawer
   const onTabKey = (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -537,9 +709,10 @@ export function mountGameView(
   };
   window.addEventListener('keydown', onTabKey);
 
-  // Initial HUD population
+  // Initial HUD population + Room 1 Entry Banner
   renderTopHud();
   renderChatLog();
+  showRoomBanner(getRoomMeta(world.currentRoomId), false);
 
   return {
     update(nextSession, nextNetStatus) {
@@ -561,6 +734,8 @@ export function mountGameView(
       world.updateRemotePose(pose);
     },
     destroy() {
+      if (bannerTimer) window.clearTimeout(bannerTimer);
+      if (fadeTimer) window.clearTimeout(fadeTimer);
       window.removeEventListener('keydown', onTabKey);
       world.destroy();
     },

@@ -106,7 +106,7 @@ test('Engine handles notes, chat, pings, progressive hint time penalty, and time
   // Hint penalty deducts 120 seconds
   session = reduceSessionAction(
     session,
-    { type: 'REQUEST_HINT', playerId: 'host1', subsystemId: 'Power Room (West)', tier: 1 },
+    { type: 'REQUEST_HINT', playerId: 'host1', subsystemId: 'power-poster', tier: 1 },
     spaceStationRoom,
     4000,
   ).session;
