@@ -280,6 +280,122 @@ export class StationWebGLRenderer {
         ctx.arc(s * 0.5, s * 0.56, s * 0.16, 0.15 * Math.PI, 0.85 * Math.PI);
         ctx.stroke();
       }),
+      marble: makeTextureFromCanvas(gl, (ctx, s) => {
+        const half = s / 2;
+        ctx.fillStyle = '#d6cfc2';
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = '#4c525e';
+        ctx.fillRect(0, 0, half, half);
+        ctx.fillRect(half, half, half, half);
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, half - 2, half - 2);
+        ctx.strokeRect(half + 1, half + 1, half - 2, half - 2);
+      }),
+      parquet: makeTextureFromCanvas(gl, (ctx, s) => {
+        ctx.fillStyle = '#8b5e3c';
+        ctx.fillRect(0, 0, s, s);
+        const rows = 4;
+        const rh = s / rows;
+        for (let r = 0; r < rows; r++) {
+          ctx.fillStyle = r % 2 === 0 ? '#9c6c46' : '#7b5031';
+          ctx.fillRect(0, r * rh, s, rh - 2);
+          ctx.strokeStyle = '#4d301d';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, r * rh);
+          ctx.lineTo(s, r * rh);
+          const seam = r % 2 === 0 ? s * 0.5 : s * 0.25;
+          ctx.moveTo(seam, r * rh);
+          ctx.lineTo(seam, (r + 1) * rh);
+          ctx.stroke();
+        }
+      }),
+      wainscot: makeTextureFromCanvas(gl, (ctx, s) => {
+        ctx.fillStyle = '#b99c80';
+        ctx.fillRect(0, 0, s, s);
+        // Lower dark wood wainscoting
+        ctx.fillStyle = '#5e3c28';
+        ctx.fillRect(0, s * 0.56, s, s * 0.44);
+        ctx.fillStyle = '#754c33';
+        ctx.fillRect(10, s * 0.62, s * 0.36, s * 0.32);
+        ctx.fillRect(s * 0.54, s * 0.62, s * 0.36, s * 0.32);
+        ctx.strokeStyle = '#3b2416';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(10, s * 0.62, s * 0.36, s * 0.32);
+        ctx.strokeRect(s * 0.54, s * 0.62, s * 0.36, s * 0.32);
+        // Chair rail
+        ctx.fillStyle = '#d4b483';
+        ctx.fillRect(0, s * 0.53, s, 6);
+      }),
+      glass: makeTextureFromCanvas(gl, (ctx, s) => {
+        ctx.fillStyle = 'rgba(130, 185, 210, 0.36)';
+        ctx.fillRect(0, 0, s, s);
+        ctx.strokeStyle = '#2c3d38';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, s - 6, s - 6);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(s / 2, 0);
+        ctx.lineTo(s / 2, s);
+        ctx.moveTo(0, s / 2);
+        ctx.lineTo(s, s / 2);
+        ctx.stroke();
+      }),
+      bookshelf: makeTextureFromCanvas(gl, (ctx, s) => {
+        ctx.fillStyle = '#382216';
+        ctx.fillRect(0, 0, s, s);
+        const palette = ['#8f2d36', '#2c4c7e', '#2f6d52', '#b08236', '#69412f', '#4e3552'];
+        const shelves = 4;
+        const sh = s / shelves;
+        for (let r = 0; r < shelves; r++) {
+          let x = 4;
+          let i = r * 5;
+          while (x < s - 10) {
+            const bw = 9 + ((i * 7) % 8);
+            const bh = sh - 8 - ((i * 3) % 6);
+            ctx.fillStyle = palette[i % palette.length];
+            ctx.fillRect(x, (r + 1) * sh - 5 - bh, bw, bh);
+            ctx.fillStyle = 'rgba(232,190,108,0.45)';
+            ctx.fillRect(x + 1, (r + 1) * sh - 5 - bh + 5, bw - 2, 2);
+            x += bw + 2;
+            i++;
+          }
+          ctx.fillStyle = '#5a3925';
+          ctx.fillRect(0, (r + 1) * sh - 5, s, 5);
+        }
+      }),
+      face: makeTextureFromCanvas(gl, (ctx, s) => {
+        ctx.fillStyle = '#edc7a3';
+        ctx.fillRect(0, 0, s, s);
+        // Subtle brows
+        ctx.strokeStyle = '#3a271c';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(s * 0.24, s * 0.30);
+        ctx.lineTo(s * 0.42, s * 0.32);
+        ctx.moveTo(s * 0.76, s * 0.30);
+        ctx.lineTo(s * 0.58, s * 0.32);
+        ctx.stroke();
+        // Crisp dark eyes with catchlight
+        ctx.fillStyle = '#1a1514';
+        ctx.beginPath();
+        ctx.arc(s * 0.33, s * 0.44, s * 0.07, 0, Math.PI * 2);
+        ctx.arc(s * 0.67, s * 0.44, s * 0.07, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(s * 0.31, s * 0.41, s * 0.025, 0, Math.PI * 2);
+        ctx.arc(s * 0.65, s * 0.41, s * 0.025, 0, Math.PI * 2);
+        ctx.fill();
+        // Warm smile
+        ctx.strokeStyle = '#4a2b1d';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(s * 0.5, s * 0.58, s * 0.16, 0.18 * Math.PI, 0.82 * Math.PI);
+        ctx.stroke();
+      }),
     };
 
     // Deterministic distant 3D space stars
@@ -324,16 +440,20 @@ export class StationWebGLRenderer {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idxBuf);
   }
 
-  render({ viewProj, stationItems, avatarPartsList, timeSec = 0, playersFallback = [] }) {
+  render({ viewProj, stationItems, avatarPartsList, timeSec = 0, playersFallback = [], theme = 'space' }) {
     if (!this.gl) {
-      this.render2DFallback(playersFallback);
+      this.render2DFallback(playersFallback, theme);
       return;
     }
 
     const gl = this.gl;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.enable(gl.DEPTH_TEST);
-    gl.clearColor(0.025, 0.04, 0.075, 1.0);
+    if (theme === 'manor') {
+      gl.clearColor(0.032, 0.04, 0.072, 1.0);
+    } else {
+      gl.clearColor(0.025, 0.04, 0.075, 1.0);
+    }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(this.program);
@@ -361,14 +481,20 @@ export class StationWebGLRenderer {
       gl.drawElements(gl.TRIANGLES, targetMesh.count, gl.UNSIGNED_SHORT, 0);
     };
 
-    // 1. Space stars + warm ringed planet outside panoramic windows
+    // 1. Sky backdrop: moonlit stars + full moon for manor, or space stars + ringed planet
     for (const [sx, sy, sz, size] of this.stars) {
-      drawItem('box', mat4TRS(sx, sy, sz, 0, 0, 0, size, size, size), [0.85, 0.92, 1.0], 0, 1);
+      const starCol = theme === 'manor' ? [0.88, 0.90, 0.96] : [0.85, 0.92, 1.0];
+      drawItem('box', mat4TRS(sx, sy, sz, 0, 0, 0, size, size, size), starCol, 0, 1);
     }
-    drawItem('cyl', mat4TRS(0, 6.5, 42, 0.25, timeSec * 0.08, 0.12, 11, 11, 11), [0.16, 0.44, 0.68], 0.2);
-    drawItem('cyl', mat4TRS(0, 6.5, 42, 0.25, timeSec * 0.08, 0.2, 20, 0.35, 20), [0.92, 0.68, 0.34], 0.25);
+    if (theme === 'manor') {
+      drawItem('cyl', mat4TRS(0, 11, -50, Math.PI / 2, 0, 0, 13.5, 0.25, 13.5), [0.34, 0.39, 0.52], 0.22, 1);
+      drawItem('cyl', mat4TRS(0, 11, -49.5, Math.PI / 2, 0, 0, 9.2, 0.25, 9.2), [0.95, 0.96, 0.88], 0.1, 1);
+    } else {
+      drawItem('cyl', mat4TRS(0, 6.5, 42, 0.25, timeSec * 0.08, 0.12, 11, 11, 11), [0.16, 0.44, 0.68], 0.2);
+      drawItem('cyl', mat4TRS(0, 6.5, 42, 0.25, timeSec * 0.08, 0.2, 20, 0.35, 20), [0.92, 0.68, 0.34], 0.25);
+    }
 
-    // 2. Space Station rooms, corridors, doors, furniture
+    // 2. Room architecture, doors, furniture, props
     for (const item of stationItems) {
       const mat = mat4TRS(
         item.pos[0],
@@ -384,7 +510,7 @@ export class StationWebGLRenderer {
       drawItem(item.shape, mat, item.color, item.emissive || 0, item.unlit ? 1 : 0, item.texture || null);
     }
 
-    // 3. Blocky Roblox-style Astronauts
+    // 3. Blocky Roblox-style Characters
     for (const part of avatarPartsList) {
       drawItem(
         part.shape,
@@ -397,20 +523,20 @@ export class StationWebGLRenderer {
     }
   }
 
-  render2DFallback(players) {
+  render2DFallback(players, theme = 'space') {
     const ctx = this.fallbackCtx;
     if (!ctx) return;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    ctx.fillStyle = '#08101a';
+    ctx.fillStyle = theme === 'manor' ? '#0b0a10' : '#08101a';
     ctx.fillRect(0, 0, w, h);
     ctx.save();
     ctx.translate(w / 2, h / 2);
     const scale = Math.min(w, h) / 24;
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = '#202c3a';
-    ctx.strokeStyle = '#6b8cae';
+    ctx.fillStyle = theme === 'manor' ? '#3a271b' : '#202c3a';
+    ctx.strokeStyle = theme === 'manor' ? '#e8a435' : '#6b8cae';
     ctx.lineWidth = 0.25;
     ctx.fillRect(-9, -7, 18, 14);
     ctx.strokeRect(-9, -7, 18, 14);

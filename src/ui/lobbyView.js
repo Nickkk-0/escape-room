@@ -1,5 +1,5 @@
 /**
- * Mission Staging Lobby View with Suit Colors, QR Invite, Host Config, and Crew Roster.
+ * Room-agnostic Mission / Investigation Staging Lobby View.
  */
 
 import { DURATION_OPTIONS } from '../core/engine.js';
@@ -15,6 +15,8 @@ export function renderLobbyView(
   const me = session.players.find((p) => p.id === myId);
   const myRoleId = me?.roleId || roomPlugin.roles[0].id;
   const connectedCount = session.players.filter((p) => p.connected !== false).length;
+  const ui = roomPlugin.ui || {};
+  const durations = roomPlugin.durationOptions || DURATION_OPTIONS;
 
   let qrSvg = '';
   if (!session.solo && inviteUrl) {
@@ -29,8 +31,8 @@ export function renderLobbyView(
     <div class="lobby-page">
       <header class="lobby-header">
         <div class="lobby-title-block">
-          <h1>${escapeHtml(roomPlugin.metadata.title)} — Crew Lobby</h1>
-          <p>Pick your colored space suit &amp; Clue Card, then launch into the 3D station!</p>
+          <h1>${escapeHtml(roomPlugin.metadata.title)} — Lobby</h1>
+          <p>${escapeHtml(ui.lobbySubtitle || 'Pick your role, then start together!')}</p>
         </div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <span id="lobby-net-chip" class="chip chip-teal">${escapeHtml(networkStatus)}</span>
@@ -46,13 +48,13 @@ export function renderLobbyView(
             <div class="plate invite-card">
               <h2>Solo / Preview Mode</h2>
               <p class="dossier-note">
-                Testing or playing solo! Any unassigned Clue Cards automatically unlock inside the Clue Card drawer so you can solve every room alone.
+                Testing or playing solo! Any unclaimed role briefs automatically unlock inside your in-game drawer so you can solve every room alone.
               </p>
             </div>`
               : `
             <div class="plate invite-card">
               <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h2>Invite Your Crew</h2>
+                <h2>Invite Your Team</h2>
                 <span class="chip chip-amber">WebRTC P2P</span>
               </div>
               <div class="well room-code-display">
@@ -86,13 +88,15 @@ export function renderLobbyView(
             <div class="config-field">
               <span class="config-label">Time Limit</span>
               <div class="segmented-group">
-                ${DURATION_OPTIONS.map((mins) => {
-                  const active = session.config.durationMinutes === mins;
-                  return `
-                    <button type="button" class="seg-btn ${active ? 'active' : ''}" data-duration-mins="${mins}" ${isHost ? '' : 'disabled'}>
-                      ${mins === 0 ? 'Untimed' : `${mins}m`}
-                    </button>`;
-                }).join('')}
+                ${durations
+                  .map((mins) => {
+                    const active = session.config.durationMinutes === mins;
+                    return `
+                      <button type="button" class="seg-btn ${active ? 'active' : ''}" data-duration-mins="${mins}" ${isHost ? '' : 'disabled'}>
+                        ${mins === 0 ? 'Untimed' : `${mins}m`}
+                      </button>`;
+                  })
+                  .join('')}
               </div>
             </div>
 
@@ -109,13 +113,17 @@ export function renderLobbyView(
             </div>
 
             <div class="config-field">
-              <span class="config-label">Puzzle Seed</span>
+              <span class="config-label">${escapeHtml(ui.seedLabel || 'Puzzle Seed')}</span>
               <div class="well toggle-row">
-                <strong class="mono">${escapeHtml(session.config.seed)}</strong>
                 ${
-                  isHost
-                    ? `<button type="button" class="btn btn-sm" id="lobby-reroll-seed-btn">New Seed</button>`
-                    : `<span class="chip">Synced</span>`
+                  roomPlugin.isScripted
+                    ? `<strong class="mono">${escapeHtml(ui.scriptedBadge || 'Canonical Case')}</strong><span class="chip chip-amber">Fixed</span>`
+                    : `<strong class="mono">${escapeHtml(session.config.seed)}</strong>
+                       ${
+                         isHost
+                           ? `<button type="button" class="btn btn-sm" id="lobby-reroll-seed-btn">New Seed</button>`
+                           : `<span class="chip">Synced</span>`
+                       }`
                 }
               </div>
             </div>
@@ -126,16 +134,16 @@ export function renderLobbyView(
           <div class="plate roles-card">
             <div class="roles-card-head">
               <div>
-                <h2>Choose Your Astronaut Suit &amp; Clue Card</h2>
+                <h2>${escapeHtml(ui.rolesHeading || 'Choose Your Role')}</h2>
                 <p class="dossier-note">
                   ${
                     connectedCount > 6
-                      ? '7+ players can share suits! Two teammates with the same suit see the same Clue Card.'
-                      : 'With fewer than 6 players, any unclaimed Clue Cards automatically appear in your in-game Clue Drawer.'
+                      ? escapeHtml(ui.rolesMultiHint || '7+ players can share roles cleanly.')
+                      : escapeHtml(ui.rolesSoloHint || 'With fewer than 6 players, unclaimed roles unlock automatically.')
                   }
                 </p>
               </div>
-              <span class="chip">${connectedCount} Crew</span>
+              <span class="chip">${connectedCount} Player${connectedCount === 1 ? '' : 's'}</span>
             </div>
 
             <div class="roles-grid">
@@ -150,7 +158,7 @@ export function renderLobbyView(
                           <span style="width:12px; height:12px; border-radius:3px; background:${escapeHtml(role.suitHex || '#e8a435')}; display:inline-block;"></span>
                           <span class="role-tile-name">${escapeHtml(role.name)}</span>
                         </span>
-                        <span class="chip ${isMine ? 'chip-amber' : ''}">${escapeHtml(role.code)}</span>
+                        <span class="chip ${isMine ? 'chip-amber' : role.code === 'TEAM 2' ? 'chip-teal' : ''}">${escapeHtml(role.code)}</span>
                       </div>
                       <p class="role-tile-desc">${escapeHtml(role.summary)}</p>
                       <div class="role-occupants">
@@ -169,7 +177,7 @@ export function renderLobbyView(
           </div>
 
           <div class="plate roster-card">
-            <h2>Astronaut Roster</h2>
+            <h2>${escapeHtml(ui.rosterHeading || 'Team Roster')}</h2>
             <div class="roster-list">
               ${session.players
                 .map((p) => {
@@ -180,7 +188,7 @@ export function renderLobbyView(
                         <div class="roster-item-name">${escapeHtml(p.name)}${p.id === myId ? ' (You)' : ''}</div>
                         <div class="roster-item-role">${escapeHtml(roleObj ? roleObj.name : p.roleId)}</div>
                       </div>
-                      <span class="chip ${p.isHost ? 'chip-amber' : 'chip-teal'}">${p.isHost ? 'Host' : 'Crew'}</span>
+                      <span class="chip ${p.isHost ? 'chip-amber' : 'chip-teal'}">${p.isHost ? 'Host' : 'Player'}</span>
                     </div>`;
                 })
                 .join('')}
@@ -189,13 +197,13 @@ export function renderLobbyView(
 
           <div class="plate lobby-launch-bar">
             <div>
-              <strong>Ready to Board Space Station Helios-9</strong>
-              <p class="dossier-note">Controls: <strong>WASD / Arrows</strong> Walk · <strong>Space</strong> Jump · <strong>Drag</strong> Look · <strong>E</strong> Use Console</p>
+              <strong>${escapeHtml(ui.readyHeading || `Ready to Start ${roomPlugin.metadata.title}`)}</strong>
+              <p class="dossier-note">Controls: <strong>WASD / Arrows</strong> Walk · <strong>Space</strong> Jump · <strong>Drag</strong> Look · <strong>E</strong> Inspect</p>
             </div>
             ${
               isHost
-                ? `<button type="button" class="btn btn-primary" id="lobby-launch-btn" style="min-height:46px; padding:0 24px;">Launch Mission</button>`
-                : `<span class="chip chip-amber">Waiting for Host to Launch</span>`
+                ? `<button type="button" class="btn btn-primary" id="lobby-launch-btn" style="min-height:46px; padding:0 24px;">${escapeHtml(ui.launchBtnLabel || 'Start Game')}</button>`
+                : `<span class="chip chip-amber">Waiting for Host to Start</span>`
             }
           </div>
         </main>

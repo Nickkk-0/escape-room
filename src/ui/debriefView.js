@@ -1,5 +1,5 @@
 /**
- * Mission Debrief View (Victory or Timeout).
+ * Room-agnostic Debrief View (Victory or Timeout) with optional room-specific Verdict summary.
  */
 
 import { getRemainingSeconds } from '../core/engine.js';
@@ -8,12 +8,16 @@ import { escapeHtml, formatTimeClock } from './dom.js';
 export function renderDebriefView(root, { session, roomPlugin, myId, onPlayAgain, onReturnHub }) {
   const isVictory = session.outcome === 'victory';
   const isHost = myId === session.hostId;
+  const ui = roomPlugin.ui || {};
   const elapsedSec =
     session.startedAt && session.finishedAt
       ? Math.max(0, Math.round((session.finishedAt - session.startedAt) / 1000))
       : 0;
   const remSec = getRemainingSeconds(session);
   const breakdown = roomPlugin.getSummaryBreakdown(session.roomState);
+  const extraHtml = roomPlugin.renderDebriefExtra
+    ? roomPlugin.renderDebriefExtra(session.roomState, session.mission)
+    : '';
 
   root.innerHTML = `
     <div class="debrief-page">
@@ -22,19 +26,25 @@ export function renderDebriefView(root, { session, roomPlugin, myId, onPlayAgain
           <span class="chip ${isVictory ? 'chip-teal' : 'chip-crimson'}">
             ${isVictory ? 'Escaped in Time!' : 'Out of Time'}
           </span>
-          <span class="chip">Seed: ${escapeHtml(session.config.seed)}</span>
+          <span class="chip">${roomPlugin.isScripted ? escapeHtml(ui.scriptedBadge || 'Canonical Case') : `Seed: ${escapeHtml(session.config.seed)}`}</span>
         </div>
         <h1 style="font-size:32px;">
-          ${isVictory ? 'Mission Complete — Your Crew Escaped Helios-9!' : 'Time Ran Out — Station Orbit Lost'}
+          ${escapeHtml(
+            isVictory
+              ? ui.victoryTitle || `Congratulations — You Escaped ${roomPlugin.metadata.title}!`
+              : ui.timeoutTitle || 'Time Ran Out',
+          )}
         </h1>
         <p class="dossier-note">
-          ${
+          ${escapeHtml(
             isVictory
-              ? 'Your crew cleared all 6 isolated station rooms and blasted off in the Escape Pod together!'
-              : 'The timer hit 00:00 before the Escape Pod blasted off. Start a new round with a fresh puzzle seed to try again!'
-          }
+              ? ui.victoryDesc || 'Your team completed every room and escaped together!'
+              : ui.timeoutDesc || 'The timer reached 00:00 before completion. Try again!',
+          )}
         </p>
       </section>
+
+      ${extraHtml}
 
       <section class="debrief-stats-grid">
         <div class="plate stat-box">
@@ -77,13 +87,13 @@ export function renderDebriefView(root, { session, roomPlugin, myId, onPlayAgain
 
       <section class="plate" style="padding:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
         <div>
-          <strong>Crew Size: ${session.players.length}</strong>
-          <p class="dossier-note">Playing again creates a brand-new random puzzle seed so every answer changes.</p>
+          <strong>Team Size: ${session.players.length}</strong>
+          <p class="dossier-note">${escapeHtml(ui.replayNote || 'Start a new round from the lobby to play again.')}</p>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
           ${
             isHost
-              ? `<button type="button" class="btn btn-primary" id="debrief-play-again-btn">Play Again (New Seed)</button>`
+              ? `<button type="button" class="btn btn-primary" id="debrief-play-again-btn">${roomPlugin.isScripted ? 'Play Again' : 'Play Again (New Seed)'}</button>`
               : `<span class="chip chip-amber">Waiting for Host</span>`
           }
           <button type="button" class="btn" id="debrief-hub-btn">Return to Hub</button>

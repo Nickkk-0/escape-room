@@ -609,3 +609,24 @@ export function buildStationGeometryList(roomId, roomState, mission, timeSec = 0
 
   return items;
 }
+
+export const SPACE_STATION_WORLD_MAP = {
+  theme: 'space',
+  rooms: STATION_ROOMS,
+  interactables: INTERACTABLES,
+  launchPads: LAUNCH_PADS,
+  getRoomMeta,
+  getNextRoomId,
+  getPrevRoomId,
+  isRoomSolved,
+  isRoomUnlocked,
+  getSpawnPositionForPlayer,
+  clampCameraToRoom,
+  resolvePlayerMovement,
+  getNearbyInteractable,
+  getExitTrigger: getExitAirlockTrigger,
+  getStandingFloorTrigger: getStandingLaunchPad,
+  getWallSigns,
+  buildGeometryList: buildStationGeometryList,
+};
+

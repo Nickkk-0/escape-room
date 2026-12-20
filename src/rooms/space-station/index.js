@@ -3,7 +3,13 @@
  */
 
 import { registerRoom } from '../../core/registry.js';
-import { getRoomMeta, isRoomSolved, isRoomUnlocked, STATION_ROOMS } from '../../engine3d/stationMap.js';
+import {
+  getRoomMeta,
+  isRoomSolved,
+  isRoomUnlocked,
+  SPACE_STATION_WORLD_MAP,
+  STATION_ROOMS,
+} from '../../engine3d/stationMap.js';
 import { generateHeliosMission } from './generator.js';
 import { bindSpaceStationPanelEvents, renderSpaceStationPanel } from './panels.js';
 import { renderSpaceStationDossier, SPACE_STATION_ROLES } from './roles.js';
@@ -19,6 +25,10 @@ import {
 
 export const spaceStationRoom = {
   id: 'space-station',
+  available: false,
+  defaultDurationMinutes: 40,
+  durationOptions: [30, 40, 45, 60, 0],
+  worldMap: SPACE_STATION_WORLD_MAP,
   metadata: {
     title: 'Space Station: Helios-9',
     subtitle: '3D Walkable Co-op Space Adventure',
