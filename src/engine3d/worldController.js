@@ -4,25 +4,9 @@
  * spawn visibility, multi-touch orbit camera + analog movement, speech bubbles, and mini-map.
  */
 
-import { buildAstronautParts, getRoleSuitHex } from './avatarRig.js';
+import { buildAstronautParts, buildInvestigatorParts, getRoleColorHex } from './avatarRig.js';
 import { mat4LookAt, mat4Multiply, mat4Perspective, projectToScreen } from './math3d.js';
-import {
-  buildStationGeometryList,
-  clampCameraToRoom,
-  getExitAirlockTrigger,
-  getNearbyInteractable,
-  getNextRoomId,
-  getPrevRoomId,
-  getRoomMeta,
-  getSpawnPositionForPlayer,
-  getStandingLaunchPad,
-  getWallSigns,
-  INTERACTABLES,
-  isRoomSolved,
-  isRoomUnlocked,
-  LAUNCH_PADS,
-  resolvePlayerMovement,
-} from './stationMap.js';
+import { SPACE_STATION_WORLD_MAP } from './stationMap.js';
 import { StationWebGLRenderer } from './webglRenderer.js';
 
 export class WorldController {
@@ -33,6 +17,7 @@ export class WorldController {
     myName,
     myRoleId,
     session,
+    roomPlugin,
     onInteract,
     onStepLaunchPad,
     onRoomChange,
@@ -43,9 +28,14 @@ export class WorldController {
     this.overlayCtx = overlayCanvas.getContext('2d');
     this.renderer = new StationWebGLRenderer(glCanvas);
 
+    this.roomPlugin = roomPlugin || null;
+    this.worldMap = this.roomPlugin?.worldMap || SPACE_STATION_WORLD_MAP;
+    this.defaultRoomId = this.worldMap.rooms[0].id;
+    this.defaultRoleId = this.roomPlugin?.roles?.[0]?.id || 'mechanic';
+
     this.myId = myId;
     this.myName = myName;
-    this.myRoleId = myRoleId;
+    this.myRoleId = myRoleId || this.defaultRoleId;
     this.session = session;
 
     this.onInteract = onInteract || (() => {});
@@ -53,16 +43,19 @@ export class WorldController {
     this.onRoomChange = onRoomChange || (() => {});
     this.onSendPose = onSendPose || (() => {});
 
-    // Determine initial room (Room 1 'power', or reconnect into last unlocked sector)
+    // Determine initial room (Room 1, or reconnect into last unlocked sector)
     const connected = this.getConnectedPlayers();
     const myIdx = Math.max(
       0,
       connected.findIndex((p) => p.id === this.myId),
     );
     const me = connected[myIdx];
-    const desiredRoom = me?.sectorId && isRoomUnlocked(session?.roomState, me.sectorId) ? me.sectorId : 'power';
-    this.currentRoomId = getRoomMeta(desiredRoom).id;
-    const initSpawn = getSpawnPositionForPlayer(this.currentRoomId, myIdx, connected.length || 1, 'south');
+    const desiredRoom =
+      me?.sectorId && this.worldMap.isRoomUnlocked(session?.roomState, me.sectorId)
+        ? me.sectorId
+        : this.defaultRoomId;
+    this.currentRoomId = this.worldMap.getRoomMeta(desiredRoom).id;
+    const initSpawn = this.worldMap.getSpawnPositionForPlayer(this.currentRoomId, myIdx, connected.length || 1, 'south');
 
     this.local = {
       x: initSpawn.x,
@@ -163,14 +156,14 @@ export class WorldController {
   triggerInteract() {
     if (this.modalOpen || !this.nearbyInteractable) return;
     if (this.nearbyInteractable.id === 'airlock-next') {
-      const nextId = getNextRoomId(this.currentRoomId);
-      if (nextId && isRoomSolved(this.session?.roomState, this.currentRoomId)) {
+      const nextId = this.worldMap.getNextRoomId(this.currentRoomId);
+      if (nextId && this.worldMap.isRoomSolved(this.session?.roomState, this.currentRoomId)) {
         this.transitionToRoom(nextId, 'south');
       }
       return;
     }
     if (this.nearbyInteractable.id === 'airlock-prev') {
-      const prevId = getPrevRoomId(this.currentRoomId);
+      const prevId = this.worldMap.getPrevRoomId(this.currentRoomId);
       if (prevId) {
         this.transitionToRoom(prevId, 'north');
       }
@@ -180,9 +173,9 @@ export class WorldController {
   }
 
   transitionToRoom(targetRoomId, fromSide = 'south') {
-    const meta = getRoomMeta(targetRoomId);
+    const meta = this.worldMap.getRoomMeta(targetRoomId);
     if (!meta || meta.id === this.currentRoomId) return;
-    if (!isRoomUnlocked(this.session?.roomState, meta.id)) return;
+    if (!this.worldMap.isRoomUnlocked(this.session?.roomState, meta.id)) return;
 
     this.currentRoomId = meta.id;
     const connected = this.getConnectedPlayers();
@@ -190,7 +183,7 @@ export class WorldController {
       0,
       connected.findIndex((p) => p.id === this.myId),
     );
-    const spawn = getSpawnPositionForPlayer(meta.id, myIdx, connected.length || 1, fromSide);
+    const spawn = this.worldMap.getSpawnPositionForPlayer(meta.id, myIdx, connected.length || 1, fromSide);
 
     this.local.x = spawn.x;
     this.local.y = 0;
@@ -220,7 +213,7 @@ export class WorldController {
 
   updateRemotePose(pose) {
     if (!pose || pose.id === this.myId) return;
-    const roomId = pose.roomId || 'power';
+    const roomId = pose.roomId || this.defaultRoomId;
     const prev = this.remotePoses.get(pose.id);
     if (prev) {
       const roomChanged = prev.roomId !== roomId;
@@ -253,7 +246,7 @@ export class WorldController {
         walkCycle: 0,
         speed: pose.speed || 0,
         wavingUntil: pose.waving ? performance.now() + 1400 : 0,
-        roleId: pose.roleId || 'mechanic',
+        roleId: pose.roleId || this.defaultRoleId,
         name: pose.name || 'Crew',
       });
     }
@@ -397,7 +390,7 @@ export class WorldController {
       const vx = (-sinY * nf + cosY * ns) * activeSpeed;
       const vz = (-cosY * nf - sinY * ns) * activeSpeed;
 
-      const resolved = resolvePlayerMovement(
+      const resolved = this.worldMap.resolvePlayerMovement(
         this.currentRoomId,
         this.local.x,
         this.local.z,
@@ -449,9 +442,9 @@ export class WorldController {
       if (rp.speed > 0.1) rp.walkCycle += dt * 10.5;
     }
 
-    // Auto-transition when walking straight through an unlocked Exit Airlock
+    // Auto-transition when walking straight through an unlocked Exit Door
     if (!this.modalOpen && now >= this.transitionCooldownUntil) {
-      const nextRoomId = getExitAirlockTrigger(
+      const nextRoomId = this.worldMap.getExitTrigger(
         this.currentRoomId,
         this.local.x,
         this.local.z,
@@ -463,15 +456,22 @@ export class WorldController {
       }
     }
 
-    // Nearby console / airlock prompt
-    const nearby = getNearbyInteractable(this.currentRoomId, this.local.x, this.local.z, this.session?.roomState);
+    // Nearby interactable / door prompt
+    const nearby = this.worldMap.getNearbyInteractable(
+      this.currentRoomId,
+      this.local.x,
+      this.local.z,
+      this.session?.roomState,
+    );
     if (nearby?.id !== this.nearbyInteractable?.id) {
       this.nearbyInteractable = nearby;
       this.updateInteractPromptDom(nearby);
     }
 
-    // Escape Pod Floor Pads
-    const padId = getStandingLaunchPad(this.currentRoomId, this.local.x, this.local.z, this.session?.roomState);
+    // Floor trigger pads (used by Space Station Launch Bay)
+    const padId = this.worldMap.getStandingFloorTrigger
+      ? this.worldMap.getStandingFloorTrigger(this.currentRoomId, this.local.x, this.local.z, this.session?.roomState)
+      : null;
     if (padId && padId !== this.lastPadTriggered) {
       this.lastPadTriggered = padId;
       this.onStepLaunchPad(padId);
@@ -524,7 +524,7 @@ export class WorldController {
     connected.forEach((player, idx) => {
       if (player.id === this.myId) return;
       const rp = this.remotePoses.get(player.id);
-      const effectiveRoom = rp?.roomId || player.sectorId || 'power';
+      const effectiveRoom = rp?.roomId || player.sectorId || this.defaultRoomId;
       if (effectiveRoom !== this.currentRoomId) return;
 
       if (rp && rp.roomId === this.currentRoomId) {
@@ -542,11 +542,11 @@ export class WorldController {
         });
       } else {
         // Render immediately at deterministic non-overlapping spawn slot before first pose packet arrives!
-        const spawn = getSpawnPositionForPlayer(this.currentRoomId, idx, connected.length, 'south');
+        const spawn = this.worldMap.getSpawnPositionForPlayer(this.currentRoomId, idx, connected.length, 'south');
         allCharacters.push({
           id: player.id,
           name: player.name || 'Crew',
-          roleId: player.roleId || 'mechanic',
+          roleId: player.roleId || this.defaultRoleId,
           x: spawn.x,
           y: 0,
           z: spawn.z,
@@ -574,23 +574,28 @@ export class WorldController {
       this.local.z + Math.cos(this.camera.yaw) * horizDist,
     ];
     const camTarget = [this.local.x, this.local.y + 1.35, this.local.z];
-    const camEye = clampCameraToRoom(this.currentRoomId, camTarget, rawCamEye);
+    const camEye = this.worldMap.clampCameraToRoom(this.currentRoomId, camTarget, rawCamEye);
 
     const proj = mat4Perspective((56 * Math.PI) / 180, w / Math.max(1, h), 0.2, 160);
     const view = mat4LookAt(camEye, camTarget);
     const viewProj = mat4Multiply(proj, view);
 
-    const stationItems = buildStationGeometryList(
+    const stationItems = this.worldMap.buildGeometryList(
       this.currentRoomId,
       this.session?.roomState,
       this.session?.mission,
       timeSec,
     );
 
+    const theme = this.worldMap.theme || 'space';
     const allCharacters = this.getVisibleCharacters(now);
     const avatarPartsList = [];
     for (const ch of allCharacters) {
-      avatarPartsList.push(...buildAstronautParts(ch, timeSec));
+      if (theme === 'manor') {
+        avatarPartsList.push(...buildInvestigatorParts(ch, timeSec, this.roomPlugin?.roles));
+      } else {
+        avatarPartsList.push(...buildAstronautParts(ch, timeSec));
+      }
     }
 
     this.renderer.render({
@@ -599,6 +604,7 @@ export class WorldController {
       avatarPartsList,
       timeSec,
       playersFallback: allCharacters,
+      theme,
     });
 
     this.renderOverlay2D(viewProj, w, h, allCharacters, now);
@@ -610,10 +616,11 @@ export class WorldController {
     ctx.clearRect(0, 0, w, h);
 
     // 1. Floating Wall Signs for Current Room Only
-    const signs = getWallSigns(this.currentRoomId, this.session?.mission, this.session?.roomState);
+    const signs = this.worldMap.getWallSigns(this.currentRoomId, this.session?.mission, this.session?.roomState);
     for (const s of signs) {
       const pt = projectToScreen([s.x, s.y, s.z], viewProj, w, h);
       if (!pt || pt.depth > 28) continue;
+      const sy = Math.max(76, pt.y);
       ctx.save();
       ctx.font = '700 12px "IBM Plex Mono", monospace';
       const tw = Math.min(260, Math.max(ctx.measureText(s.title).width, ctx.measureText(s.text).width) + 22);
@@ -621,26 +628,26 @@ export class WorldController {
       ctx.strokeStyle = s.color;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(pt.x - tw / 2, pt.y - 22, tw, 40, 6);
+      ctx.roundRect(pt.x - tw / 2, sy - 22, tw, 40, 6);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = s.color;
       ctx.font = '700 10px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(s.title, pt.x, pt.y - 7, tw - 10);
+      ctx.fillText(s.title, pt.x, sy - 7, tw - 10);
       ctx.fillStyle = '#f0f5fa';
       ctx.font = '700 12.5px "IBM Plex Sans", sans-serif';
-      ctx.fillText(s.text, pt.x, pt.y + 11, tw - 10);
+      ctx.fillText(s.text, pt.x, sy + 11, tw - 10);
       ctx.restore();
     }
 
-    // 2. Astronaut Nametags & Roblox Speech Bubbles
+    // 2. Character Nametags & Speech Bubbles
     for (const ch of allCharacters) {
-      const pt = projectToScreen([ch.x, ch.y + 2.6, ch.z], viewProj, w, h);
+      const pt = projectToScreen([ch.x, ch.y + 2.75, ch.z], viewProj, w, h);
       if (!pt) continue;
 
-      const badgeColor = getRoleSuitHex(ch.roleId);
+      const badgeColor = getRoleColorHex(ch.roleId, this.roomPlugin?.roles);
       ctx.save();
       ctx.font = '600 12px "IBM Plex Sans", sans-serif';
       const label = ch.name;
@@ -676,17 +683,17 @@ export class WorldController {
 
     // 3. Single-Room Mini-Map (only shows current room, no upcoming rooms!)
     if (w >= 640) {
-      this.drawMiniMap(ctx, w, allCharacters);
+      this.drawMiniMap(ctx, w, h, allCharacters);
     }
   }
 
-  drawMiniMap(ctx, viewW, allCharacters) {
-    const mapW = 148;
-    const mapH = 116;
-    const mx = viewW - mapW - 14;
-    const my = 66;
-    const meta = getRoomMeta(this.currentRoomId);
-    const solved = isRoomSolved(this.session?.roomState, this.currentRoomId);
+  drawMiniMap(ctx, viewW, viewH, allCharacters) {
+    const mapW = 132;
+    const mapH = 100;
+    const mx = viewW - mapW - 12;
+    const my = viewW >= 900 ? Math.max(60, viewH - mapH - 102) : 60;
+    const meta = this.worldMap.getRoomMeta(this.currentRoomId);
+    const solved = this.worldMap.isRoomSolved(this.session?.roomState, this.currentRoomId);
 
     ctx.save();
     ctx.fillStyle = 'rgba(10, 15, 22, 0.86)';
@@ -711,28 +718,28 @@ export class WorldController {
     ctx.lineWidth = 1.4;
     ctx.strokeRect(rx, ry, rw, rh);
 
-    // Exit Airlock Bar (North)
-    if (getNextRoomId(this.currentRoomId)) {
+    // Exit Door Bar (North)
+    if (this.worldMap.getNextRoomId(this.currentRoomId)) {
       ctx.fillStyle = solved ? '#2ec47a' : '#ef5350';
       ctx.fillRect(toMapX(-2.2), ry - 2, toMapX(2.2) - toMapX(-2.2), 4);
     }
 
-    // Return Airlock Bar (South)
-    if (getPrevRoomId(this.currentRoomId)) {
+    // Return Door Bar (South)
+    if (this.worldMap.getPrevRoomId(this.currentRoomId)) {
       ctx.fillStyle = '#98a8b8';
       ctx.fillRect(toMapX(-2.2), ry + rh - 2, toMapX(2.2) - toMapX(-2.2), 4);
     }
 
-    // Consoles in Current Room
-    for (const item of INTERACTABLES) {
+    // Interactables in Current Room
+    for (const item of this.worldMap.interactables) {
       if (item.roomId !== this.currentRoomId) continue;
       ctx.fillStyle = meta.color;
       ctx.fillRect(toMapX(item.x) - 3, toMapY(item.z) - 3, 6, 6);
     }
 
-    // Launch Pads if in Launch Bay
-    if (this.currentRoomId === 'launchbay') {
-      for (const pad of LAUNCH_PADS) {
+    // Launch Pads if present in active worldMap
+    if (this.worldMap.launchPads?.length && this.currentRoomId === 'launchbay') {
+      for (const pad of this.worldMap.launchPads) {
         const lit = Boolean(this.session?.roomState?.launchBay?.pads?.[pad.id]);
         ctx.fillStyle = lit ? '#2ec47a' : '#f0b232';
         ctx.beginPath();
@@ -741,11 +748,11 @@ export class WorldController {
       }
     }
 
-    // Crew Avatars in Current Room
+    // Players in Current Room
     for (const ch of allCharacters) {
       const px = toMapX(ch.x);
       const py = toMapY(ch.z);
-      ctx.fillStyle = getRoleSuitHex(ch.roleId);
+      ctx.fillStyle = getRoleColorHex(ch.roleId, this.roomPlugin?.roles);
       ctx.beginPath();
       ctx.arc(px, py, ch.id === this.myId ? 4.4 : 3.4, 0, Math.PI * 2);
       ctx.fill();

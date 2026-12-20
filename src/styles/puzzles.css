@@ -596,3 +596,614 @@ input[type="range"].hw-slider::-webkit-slider-thumb {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   The Midnight Will — Victorian Mystery Puzzle Components
+   ========================================================= */
+.mw-parchment {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(155deg, #efe4c9, #e2d1ae);
+  color: #2b2116;
+  border: 1px solid #b59867;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 4px 12px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: background 0.22s ease, border-color 0.22s ease;
+}
+
+.mw-parchment.uv-lit {
+  background: linear-gradient(155deg, #27203f, #18132b);
+  color: #ede9fe;
+  border-color: #7c67cc;
+}
+
+.mw-kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6e522c;
+}
+
+.mw-parchment.uv-lit .mw-kicker {
+  color: #b7a6f7;
+}
+
+.mw-paper-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.mw-paper-table th,
+.mw-paper-table td {
+  padding: 5px 6px;
+  text-align: left;
+  border-bottom: 1px solid rgba(90, 68, 38, 0.25);
+}
+
+.mw-paper-table th {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #6b5231;
+}
+
+.mw-ledger-text {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mw-uv-ink {
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: rgba(90, 70, 42, 0.35);
+  border: 1px dashed rgba(90, 70, 42, 0.28);
+  text-align: center;
+  transition: all 0.22s ease;
+}
+
+.mw-uv-ink.revealed {
+  color: #c4b5fd;
+  background: rgba(124, 58, 237, 0.22);
+  border-color: #a78bfa;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(167, 139, 250, 0.55);
+}
+
+/* Brass Padlock & Cryptex Dials */
+.mw-dial-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mw-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, #27211a, #17130f);
+  border: 1px solid rgba(232, 164, 53, 0.45);
+  min-width: 54px;
+}
+
+.mw-dial-btn {
+  width: 44px;
+  height: 23px;
+  border: 1px solid var(--seam-subtle);
+  border-radius: var(--radius-xs);
+  background: #20262e;
+  color: var(--amber);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mw-dial-btn:hover:not(:disabled) {
+  background: var(--amber-dim);
+}
+
+.mw-dial-val {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  color: #f6e7c4;
+  min-height: 24px;
+  display: grid;
+  place-items: center;
+}
+
+.mw-quick-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mw-code-input {
+  flex: 1 1 160px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+
+/* Suspect Portrait Gallery */
+.mw-portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mw-portrait-frame {
+  position: relative;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, #2a2117, #17130f);
+  border: 2px solid #9d7b40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.mw-roman-badge {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(18, 14, 10, 0.9);
+  border: 1px solid var(--amber);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.mw-portrait-svg {
+  width: 100%;
+  max-width: 86px;
+  height: auto;
+  border-radius: 4px;
+}
+
+.mw-nameplate {
+  width: 100%;
+  padding: 4px 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #876832, #d4ab5f, #876832);
+  color: #1c140b;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.mw-underlined-letter {
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 2.5px;
+  color: #0b0704;
+}
+
+.mw-portrait-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Analog Clocks */
+.mw-clock-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-subtle);
+}
+
+.mw-clock-svg {
+  width: 184px;
+  height: 184px;
+  max-width: 100%;
+}
+
+.mw-clock-readout {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.mw-clock-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mw-ctrl-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mw-btn-row {
+  display: flex;
+  gap: 6px;
+}
+
+/* Conservatory Scale & Jars */
+.mw-scale-readout {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: #0a1014;
+  border: 1px solid var(--amber-soft);
+  text-align: center;
+}
+
+.mw-scale-digits {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--teal);
+  margin-top: 2px;
+}
+
+.mw-jar-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mw-jar-btn {
+  padding: 8px 6px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--seam-strong);
+  background: var(--bg-well);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.mw-jar-btn.active {
+  border-color: var(--teal);
+  background: var(--teal-dim);
+}
+
+.mw-jar-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+/* Red-Filter Blueprint & Draggable Ruby Lens */
+.mw-blueprint-wrap {
+  position: relative;
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 2px solid var(--seam-strong);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.mw-blueprint-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mw-ruby-lens {
+  position: absolute;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  border: 3px solid #f87171;
+  background: rgba(220, 38, 38, 0.36);
+  box-shadow: inset 0 0 18px rgba(127, 29, 29, 0.65), 0 0 18px rgba(220, 38, 38, 0.38);
+  transition: opacity 0.14s ease;
+}
+
+.mw-ruby-lens.active {
+  opacity: 1;
+}
+
+/* Compass Valves */
+.mw-valve-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mw-valve-card {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.mw-valve-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mw-valve-val {
+  min-width: 18px;
+  text-align: center;
+  font-size: 16px;
+}
+
+/* Floor Plan & Witness Slips */
+.mw-floorplan-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mw-slips-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mw-witness-slip {
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.mw-witness-slip.alert {
+  border-color: var(--crimson-soft);
+  background: rgba(224, 79, 79, 0.08);
+}
+
+/* Toxicology Vial Rack */
+.mw-vial-rack {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mw-vial-card {
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-strong);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 12px;
+}
+
+.mw-vial-card.selected {
+  border-color: var(--teal);
+  background: var(--teal-dim);
+}
+
+.mw-vial-glass {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mw-vial-cork {
+  width: 14px;
+  height: 7px;
+  border-radius: 2px 2px 0 0;
+  background: #a4794f;
+}
+
+.mw-vial-liquid {
+  width: 24px;
+  height: 36px;
+  border-radius: 3px 3px 10px 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+}
+
+.mw-vial-inspector {
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mw-base-code {
+  font-size: 20px;
+  color: var(--amber);
+  letter-spacing: 0.16em;
+}
+
+/* Secret Bookcase Tilt Spines */
+.mw-bookshelf {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: #23160f;
+  border: 2px solid #593a24;
+}
+
+.mw-book-spine {
+  min-height: 112px;
+  padding: 10px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f8f5ee;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-tactile), box-shadow 0.18s ease;
+  text-align: center;
+}
+
+.mw-book-spine.pulled {
+  transform: translateY(-10px) rotate(-3deg);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.6), 0 0 0 2px #f2e2be;
+}
+
+.mw-book-order {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.mw-book-label {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.mw-book-sub {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+/* Final Testament Safe 4-Column Decoder */
+.mw-safe-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mw-safe-col {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  border: 1px solid var(--seam-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mw-safe-col-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--amber);
+  margin-bottom: 2px;
+}
+
+.mw-safe-opt {
+  padding: 7px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--seam-subtle);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mw-safe-opt.active {
+  border-color: var(--amber);
+  background: var(--amber-dim);
+  color: #ffe8b8;
+  font-weight: 600;
+}
+
+/* Case File Evidence Chips & Verdict Debrief */
+.mw-evidence-section {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--seam-subtle);
+}
+
+.mw-evidence-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mw-evidence-chip {
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-panel);
+  border: 1px solid var(--teal-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mw-evidence-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mw-verdict-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mw-verdict-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 720px) {
+  .mw-portrait-grid,
+  .mw-valve-grid,
+  .mw-vial-rack,
+  .mw-bookshelf,
+  .mw-safe-grid,
+  .mw-verdict-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .mw-portrait-grid,
+  .mw-safe-grid,
+  .mw-verdict-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

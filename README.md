@@ -1,4 +1,4 @@
-# Escape Room — 3D Multi-Room Co-op Missions
+# Escape Room — 3D Multi-Room Co-op Mysteries
 
 Play real-time 3D multiplayer escape rooms straight in your browser with zero backend servers and zero installation.
 
@@ -6,17 +6,29 @@ Play real-time 3D multiplayer escape rooms straight in your browser with zero ba
 
 ---
 
-## Featured Playable Room: Space Station *Helios-9*
+## Featured Playable Room: *The Midnight Will* (20-Minute Express Edition)
 
-Walk and jump through **6 isolated 3D Space Station rooms** (`Power Room → Radio Room → Air & Garden → Star Room → Main Computer → Escape Pod Bay`) as blocky Roblox-style astronauts! Team up across 6 colorful crew suits with **100% true cooperative clues** (no traitors or lies), chain puzzles together to unlock each airlock, record key discoveries in your **Mission Notebook**, and launch the Escape Pod together.
+At **11:30 PM** on his 70th birthday, billionaire clockmaker **Lord Arthur Vance** is found poisoned inside his locked study. Anticipating murder, Vance rigged Vance Manor's 4 central rooms with a **20-minute security lockdown**.
+
+Split into **Team 1** and **Team 2** (up to 6 balanced roles, or solo/small-group auto-sharing) to solve **Puzzle A** and **Puzzle B** in parallel, then reunite for **Puzzle C** in each of the 4 isolated 3D manor rooms:
+
+1. **Room 1 — The Grand Foyer**: Coat-Check Box & Guestbook, Suspect Portraits & Parlor Cryptex, and the Grandfather Clock.
+2. **Room 2 — The Glass Conservatory**: Missing Grams Scale, Red-Filter Blueprint (draggable ruby lens), and the 4-Valve Terrarium.
+3. **Room 3 — The Library & Apothecary**: Quick Alibi Board & Manor Floor Plan, 4-Vial Toxicology Check, and the Secret Revolving Bookcase.
+4. **Room 4 — Lord Vance's Study**: Two-Piece Embezzlement Ledger with UV Flashlight reveal, Fast Mantel Clock, and the **Final Testament Safe**.
+
+Prove **The Killer**, **The Poison**, **The Motive**, and **The Hiding Place** before the 20-minute lockdown expires!
 
 ### Key Features
-- **6 Isolated 3D Rooms & Entry Banners (`src/engine3d/`)**: Each room renders as a self-contained single space so upcoming rooms stay hidden until unlocked. Solving a room opens its North Exit Airlock (with a South Return Airlock to revisit earlier rooms) and shows an animated Room Entry Banner with SOL's mission cue.
-- **Immediate Multi-Player Spawn Visibility**: Connected teammates spawn side-by-side in a deterministic non-overlapping formation and broadcast initial + periodic heartbeat poses so everyone sees each other immediately from frame 1.
-- **Mobile & iPad Virtual Joystick**: Automatically activates on touch phones and tablets (with a top-HUD `Joystick` toggle and multi-touch safe orbit camera) alongside `Wave`, `Jump`, and `Use` action buttons. Desktop controls: `WASD`/Arrows to walk, `Space` to jump, drag to look, `Q`/`R` to turn camera, `E` to interact, `F` to wave, `Tab` for Clues & Notebook.
-- **Chained Cooperative Puzzles (`src/rooms/space-station/`)**: Hybrid parallel tracks inside each room (`A` & `B` → `Finale C` → Key) — Torn Maintenance Log, 4×4 diagonal Fuse Grid, Breaker Sequence, Static Hunt & Scramble Decoder, Signal Triangulation, Plant Journal & Blooming Habitat Controls, Constellation Myth & Mirror Sky, Crew Logs & Storm Incident Timeline, Pre-Flight Checklist, and a 20-second ordered 4-pad Escape Pod launch.
-- **Auto-Updating Mission Notebook & Per-Puzzle Hints**: Key timestamps and facts from Rooms 1–5 log automatically into the Drawer's `Notebook` tab for later puzzles, and every puzzle console includes an optional 3-tier `Hint` section.
-- **1 to 12+ Players (Serverless P2P)**: Share a 6-character Room Code, invite URL (`?join=CODE`), or QR code. Unassigned crew cards unlock automatically when playing with fewer than 6 players.
+- **Themeable 3D Engine (`src/engine3d/`)**: Isolated Victorian manor rooms with procedural marble, parquet, wainscoting, glass mullion, and bookshelf textures, a moonlit sky, animated Grandfather Clock pendulum, flickering fireplace embers, sliding wall panels, and blocky Roblox-style Victorian investigator avatars.
+- **Evidence Chain & Auto-Updating Case File**: Items recovered in earlier rooms (such as the **UV Flashlight** from Room 1 and **Torn Audit Fragment #1** from Room 2) persist inside your **Case File** drawer for Room 4, alongside auto-logged deductions and 3-tier per-puzzle hints.
+- **1 to 12+ Players (Serverless P2P)**: Share a 6-character Room Code, invite URL (`?join=CODE`), or QR code. Unassigned role dossiers unlock automatically for smaller teams or solo play.
+- **Desktop & Mobile/iPad Controls**: `WASD`/Arrows to walk, `Space` to jump, drag to look, `Q`/`R` to turn camera, `E` to inspect, `F` to wave, `Tab` for Case File, plus an auto-activating virtual touch joystick on phones and tablets.
+
+---
+
+## Unavailable / Archived Rooms
+- **Space Station: Helios-9** has been temporarily marked **Unavailable** (`available: false`) in the room registry while development focuses on *The Midnight Will*. Its plugin code and tests remain preserved in `src/rooms/space-station/`.
 
 ---
 

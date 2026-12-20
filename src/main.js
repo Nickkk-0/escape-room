@@ -6,7 +6,8 @@ import { audio } from './core/audio.js';
 import { createInitialSession, getRemainingSeconds, SessionController } from './core/engine.js';
 import { getOrCreateClientId, SessionTransport } from './core/network.js';
 import { randomCode } from './core/prng.js';
-import { getRoomById } from './core/registry.js';
+import { getPlayableRooms, getRoomById } from './core/registry.js';
+import './rooms/midnight-will/index.js';
 import './rooms/space-station/index.js';
 import { renderDebriefView } from './ui/debriefView.js';
 import { showToast } from './ui/dom.js';
@@ -196,7 +197,11 @@ function startHostSession(roomId, hostName, solo = false) {
   cleanupSession();
   saveName(hostName);
   const roomPlugin = getRoomById(roomId);
-  if (!roomPlugin) return;
+  if (!roomPlugin || roomPlugin.available === false) {
+    showToast('That escape room is currently unavailable.', 'crimson');
+    showHub();
+    return;
+  }
 
   const roomCode = solo ? 'SOLO' : randomCode(6);
   const initialSession = createInitialSession({
@@ -239,7 +244,7 @@ function joinGuestSession(roomCode, playerName) {
   cleanupSession();
   saveName(playerName);
   const cleanCode = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const roomPlugin = getRoomById('space-station');
+  const roomPlugin = getPlayableRooms()[0] || getRoomById('midnight-will');
 
   currentNetworkStatus = 'CONNECTING';
   const placeholder = createInitialSession({
@@ -255,7 +260,7 @@ function joinGuestSession(roomCode, playerName) {
       <div class="plate" style="padding:28px; display:flex; flex-direction:column; gap:14px;">
         <h1>Connecting to Room ${escapeSimple(cleanCode)}...</h1>
         <p class="dossier-note">
-          Linking up with the host astronaut crew. Make sure the host has the room open!
+          Linking up with the host team. Make sure the host has the room open!
         </p>
         <div style="display:flex; gap:10px;">
           <span class="chip chip-amber" id="guest-connect-status">CONNECTING</span>

@@ -6,7 +6,7 @@
 
 import { audio } from '../core/audio.js';
 import { getAccessibleRoleIds, getRemainingSeconds } from '../core/engine.js';
-import { getRoomMeta } from '../engine3d/stationMap.js';
+import { SPACE_STATION_WORLD_MAP } from '../engine3d/stationMap.js';
 import { WorldController } from '../engine3d/worldController.js';
 import { escapeHtml, formatTimeClock } from './dom.js';
 
@@ -25,6 +25,11 @@ export function mountGameView(
   root,
   { initialSession, roomPlugin, myId, networkStatus, onDispatch, onSendPose, onLeave },
 ) {
+  const worldMap = roomPlugin.worldMap || SPACE_STATION_WORLD_MAP;
+  const ui = roomPlugin.ui || {};
+  const defaultRoomId = worldMap.rooms[0].id;
+  const notebookLabel = ui.notebookTabLabel || 'Notebook';
+
   let session = initialSession;
   let activeHotspotId = null;
   let hintsOpen = false;
@@ -44,7 +49,7 @@ export function mountGameView(
       <canvas id="world-canvas" class="world-canvas"></canvas>
       <canvas id="world-overlay" class="world-overlay"></canvas>
 
-      <!-- Airlock Transition Curtain & Room Entry Banner -->
+      <!-- Room Transition Curtain & Entry Banner -->
       <div class="room-fade-curtain" id="room-fade-curtain" aria-hidden="true"></div>
       <div class="room-entry-banner" id="room-entry-banner" aria-live="polite"></div>
 
@@ -53,7 +58,7 @@ export function mountGameView(
         <div class="hud-group">
           <div class="hud-pill">
             <span class="led led-teal" id="hud-room-led"></span>
-            <span class="hud-room-name" id="hud-current-room">Power Room</span>
+            <span class="hud-room-name" id="hud-current-room">${escapeHtml(worldMap.rooms[0].name)}</span>
           </div>
           <div class="hud-pill hud-wing-pips" id="hud-pips"></div>
           <div class="hud-pill hud-crew-pill" id="hud-crew-loc" hidden></div>
@@ -79,14 +84,14 @@ export function mountGameView(
       <!-- Center-Bottom Interact Prompt -->
       <div class="hud-interact-wrap">
         <button type="button" class="btn btn-primary hud-interact-btn" id="hud-interact-prompt" hidden>
-          [E] Open Console
+          [E] Inspect
         </button>
       </div>
 
-      <!-- Bottom-Left Roblox Chat & Emote Bar -->
+      <!-- Bottom-Left Chat & Emote Bar -->
       <div class="hud-chat-box ${chatCollapsed ? 'collapsed' : ''}" id="hud-chat-box">
         <div class="hud-chat-header">
-          <span class="config-label" style="margin:0;">Crew Radio</span>
+          <span class="config-label" style="margin:0;">${escapeHtml(ui.chatTitle || 'Crew Radio')}</span>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-chat" style="min-height:24px; padding:0 8px; font-size:11px;">
             ${chatCollapsed ? 'Show Chat' : 'Hide'}
           </button>
@@ -94,27 +99,27 @@ export function mountGameView(
         <div class="hud-chat-body">
           <div class="hud-chat-log" id="hud-chat-log"></div>
           <form class="hud-chat-form" id="hud-chat-form">
-            <input id="hud-chat-input" class="input" maxlength="160" placeholder="Say something (shows bubble)..." />
+            <input id="hud-chat-input" class="input" maxlength="160" placeholder="${escapeHtml(ui.chatPlaceholder || 'Say something (shows bubble)...')}" />
             <button type="submit" class="btn btn-teal btn-sm">Send</button>
           </form>
           <div class="hud-quick-emotes">
             <button type="button" class="btn btn-sm btn-ghost" id="btn-wave-emote">[F] Wave</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="btn-ping-help">Call Crew Here</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-ping-help">${escapeHtml(ui.callHelpLabel || 'Call Crew Here')}</button>
           </div>
         </div>
       </div>
 
-      <!-- Bottom-Right Clue Card & Notebook Toggle + Controls Legend -->
+      <!-- Bottom-Right Drawer Toggle + Controls Legend -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          WASD Move · Space Jump · Drag Look · Q/R Turn Cam · E Open · Tab Notebook
+          WASD Move · Space Jump · Drag Look · Q/R Turn Cam · E Open · Tab ${escapeHtml(notebookLabel)}
         </div>
         <button type="button" class="btn btn-primary" id="btn-toggle-clues">
-          Clue Cards &amp; Notebook
+          ${escapeHtml(ui.drawerToggleLabel || 'Clue Cards & Notebook')}
         </button>
       </div>
 
-      <!-- Mobile & iPad Touch Joystick + Action Buttons -->
+      <!-- Mobile & iPad Virtual Joystick + Action Buttons -->
       <div class="mobile-touch-controls" aria-label="Touch Controls">
         <div class="touch-joystick-pad" id="touch-joystick-pad" aria-label="Movement Joystick">
           <span class="joy-dir joy-n" aria-hidden="true">▲</span>
@@ -130,21 +135,21 @@ export function mountGameView(
         </div>
       </div>
 
-      <!-- Slide-Over Clue Card, Notebook & Shared Notes Drawer -->
-      <aside class="clue-drawer" id="clue-drawer" hidden aria-label="Clue Cards, Notebook, and Notes">
+      <!-- Slide-Over Role Brief, Case File & Notes Drawer -->
+      <aside class="clue-drawer" id="clue-drawer" hidden aria-label="Role Briefs, Case File, and Notes">
         <div class="drawer-header">
-          <strong style="font-size:15px;">Crew Drawer</strong>
+          <strong style="font-size:15px;">${escapeHtml(ui.drawerTitle || 'Crew Drawer')}</strong>
           <button type="button" class="btn btn-sm btn-ghost" id="btn-close-drawer">Close</button>
         </div>
         <div class="deck-tabs">
-          <button type="button" class="deck-tab active" data-drawer-tab="clues">Clue Cards</button>
-          <button type="button" class="deck-tab" data-drawer-tab="notebook" id="tab-notebook-btn">Notebook (1)</button>
-          <button type="button" class="deck-tab" data-drawer-tab="notes">Notes</button>
+          <button type="button" class="deck-tab active" data-drawer-tab="clues">${escapeHtml(ui.clueTabLabel || 'Clue Cards')}</button>
+          <button type="button" class="deck-tab" data-drawer-tab="notebook" id="tab-notebook-btn">${escapeHtml(notebookLabel)} (1)</button>
+          <button type="button" class="deck-tab" data-drawer-tab="notes">${escapeHtml(ui.notesTabLabel || 'Notes')}</button>
         </div>
         <div class="drawer-body" id="clue-drawer-body"></div>
       </aside>
 
-      <!-- Modal Region for Puzzle Consoles & Hints -->
+      <!-- Modal Region for Puzzle Panels & Hints -->
       <div id="game-modal-root"></div>
     </div>
   `;
@@ -169,15 +174,17 @@ export function mountGameView(
     if (banner) {
       if (bannerTimer) window.clearTimeout(bannerTimer);
       banner.style.setProperty('--room-accent', roomMeta.color || '#e8a435');
+      const totalRooms = String(worldMap.rooms.length).padStart(2, '0');
+      const curIdx = String(roomMeta.index).padStart(2, '0');
       banner.innerHTML = `
-        <div class="room-banner-kicker">ROOM 0${roomMeta.index} / 06</div>
+        <div class="room-banner-kicker">ROOM ${curIdx} / ${totalRooms}</div>
         <div class="room-banner-title">${escapeHtml(roomMeta.name)}</div>
-        <div class="room-banner-sub">${escapeHtml(roomMeta.solCue || '')}</div>
+        <div class="room-banner-sub">${escapeHtml(roomMeta.cue || roomMeta.solCue || '')}</div>
       `;
       banner.classList.add('visible');
       bannerTimer = window.setTimeout(() => {
         banner.classList.remove('visible');
-      }, 3600);
+      }, 3000);
     }
   }
 
@@ -185,9 +192,10 @@ export function mountGameView(
     glCanvas,
     overlayCanvas,
     myId,
-    myName: meInit?.name || 'Astro1',
+    myName: meInit?.name || ui.defaultPlayerName || 'Player',
     myRoleId: meInit?.roleId || roomPlugin.roles[0].id,
     session,
+    roomPlugin,
     onInteract: (hotspotId) => {
       activeHotspotId = hotspotId;
       world.setModalOpen(true);
@@ -239,7 +247,7 @@ export function mountGameView(
   }
 
   function renderTopHud() {
-    const curMeta = getRoomMeta(world.currentRoomId);
+    const curMeta = worldMap.getRoomMeta(world.currentRoomId);
     const roomLbl = root.querySelector('#hud-current-room');
     if (roomLbl) roomLbl.textContent = curMeta.name;
 
@@ -257,8 +265,8 @@ export function mountGameView(
       if (connected.length > 1) {
         const counts = new Map();
         for (const p of connected) {
-          const rid = p.id === myId ? world.currentRoomId : p.sectorId || 'power';
-          const rm = getRoomMeta(rid);
+          const rid = p.id === myId ? world.currentRoomId : p.sectorId || defaultRoomId;
+          const rm = worldMap.getRoomMeta(rid);
           counts.set(rm.code, (counts.get(rm.code) || 0) + 1);
         }
         const summary = Array.from(counts.entries())
@@ -273,8 +281,9 @@ export function mountGameView(
 
     const nbTab = root.querySelector('#tab-notebook-btn');
     if (nbTab) {
-      const count = session.roomState?.notebook?.length || 0;
-      nbTab.textContent = `Notebook (${count})`;
+      const noteCount = session.roomState?.notebook?.length || 0;
+      const invCount = session.roomState?.inventory?.length || 0;
+      nbTab.textContent = `${notebookLabel} (${noteCount + invCount})`;
     }
 
     const hintsBtn = root.querySelector('#hud-hints-btn');
@@ -343,7 +352,7 @@ export function mountGameView(
               <div class="dossier-note">${escapeHtml(roleObj.specialty)}</div>
             </div>
             <span class="chip ${me?.roleId === activeClueRoleId ? 'chip-amber' : 'chip-teal'}">
-              ${me?.roleId === activeClueRoleId ? 'Your Suit' : 'Shared Card'}
+              ${me?.roleId === activeClueRoleId ? escapeHtml(ui.yourRoleLabel || 'Your Suit') : escapeHtml(ui.sharedRoleLabel || 'Shared Card')}
             </span>
           </div>
           ${
@@ -371,9 +380,32 @@ export function mountGameView(
       });
     } else if (drawerTab === 'notebook') {
       const entries = session.roomState?.notebook || [];
+      const inventory = session.roomState?.inventory || [];
+      const invHtml =
+        inventory.length > 0
+          ? `
+          <div class="mw-evidence-section">
+            <div class="config-label" style="margin-bottom:6px;">Carried Evidence &amp; Items (${inventory.length})</div>
+            <div class="mw-evidence-grid">
+              ${inventory
+                .map(
+                  (item) => `
+                <div class="mw-evidence-chip">
+                  <div class="mw-evidence-head">
+                    <strong>${escapeHtml(item.name)}</strong>
+                    <span class="chip chip-teal" style="font-size:10px; padding:1px 6px;">${escapeHtml(item.room || 'Item')}</span>
+                  </div>
+                  ${item.note ? `<div class="dossier-note" style="font-size:11.5px;">${escapeHtml(item.note)}</div>` : ''}
+                </div>`,
+                )
+                .join('')}
+            </div>
+          </div>`
+          : '';
       body.innerHTML = `
         <div class="notebook-list">
-          <p class="dossier-note">Key facts discovered in Rooms 1–5 are saved here automatically for later puzzles and the Escape Pod checklist.</p>
+          <p class="dossier-note">${escapeHtml(ui.notebookIntro || 'Key facts discovered across rooms are saved here automatically.')}</p>
+          ${invHtml}
           ${
             entries.length === 0
               ? `<p class="dossier-note">No entries yet.</p>`
@@ -501,7 +533,7 @@ export function mountGameView(
         <div class="modal-backdrop" id="hints-modal-backdrop">
           <div class="plate modal-card" role="dialog" aria-modal="true">
             <div class="modal-header">
-              <h2 style="font-size:17px;">Crew Hints (Unlocked Rooms)</h2>
+              <h2 style="font-size:17px;">${escapeHtml(ui.hintsModalTitle || 'Hints (Unlocked Rooms)')}</h2>
               <button type="button" class="btn btn-sm btn-ghost" id="hints-modal-close">Close</button>
             </div>
             <div class="modal-body">
@@ -712,7 +744,7 @@ export function mountGameView(
   // Initial HUD population + Room 1 Entry Banner
   renderTopHud();
   renderChatLog();
-  showRoomBanner(getRoomMeta(world.currentRoomId), false);
+  showRoomBanner(worldMap.getRoomMeta(world.currentRoomId), false);
 
   return {
     update(nextSession, nextNetStatus) {

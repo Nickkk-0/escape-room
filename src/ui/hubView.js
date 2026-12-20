@@ -1,12 +1,28 @@
 /**
- * Multi-Room Arcade Hub View.
+ * Multi-Room Escape Room Hub View.
+ * Shows playable rooms (The Midnight Will), archived/unavailable rooms (Space Station),
+ * and upcoming concepts.
  */
 
-import { COMING_SOON_ROOMS, getPlayableRooms } from '../core/registry.js';
+import { COMING_SOON_ROOMS, getPlayableRooms, getUnavailableRooms } from '../core/registry.js';
 import { escapeHtml } from './dom.js';
 
 export function renderHubView(root, { prefillCode = '', defaultName = '', onHostRoom, onSoloRoom, onJoinRoom }) {
   const playable = getPlayableRooms();
+  const unavailable = getUnavailableRooms();
+  const featured = playable[0] || null;
+  const ui = featured?.ui || {};
+
+  const heroKicker = ui.heroKicker || '3D MULTIPLAYER ESCAPE ROOM';
+  const heroTitle = ui.heroTitle || 'Walk the Rooms. Share Clues. Escape Together.';
+  const heroLead =
+    ui.heroLead ||
+    'Host a room straight from your browser, share the room code or QR invite, and solve cooperative 3D puzzles with your team.';
+  const hostBtnLabel = ui.hostBtnLabel || (featured ? `Host ${featured.metadata.title}` : 'Host Room');
+  const soloBtnLabel = ui.soloBtnLabel || 'Play Solo Preview';
+  const joinNameLabel = ui.joinNameLabel || 'Your Name';
+  const joinNamePlaceholder = ui.joinNamePlaceholder || 'e.g. DetectiveAlex';
+  const joinBtnLabel = ui.joinBtnLabel || 'Join Team';
 
   root.innerHTML = `
     <div class="hub-page">
@@ -15,13 +31,12 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
           <div class="brand-emblem" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="9"/>
-              <path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>
-              <circle cx="12" cy="12" r="2.5"/>
+              <path d="M12 7v5l3 2"/>
             </svg>
           </div>
           <div>
-            <div class="brand-title">Escape Room // 3D Co-op Missions</div>
-            <div class="brand-sub">WALKABLE 3D ROOMS · 1 TO 12+ PLAYERS · PLAY IN BROWSER</div>
+            <div class="brand-title">Escape Room // 3D Co-op Mysteries</div>
+            <div class="brand-sub">WALKABLE 3D ROOMS · REAL-TIME TEAMWORK · PLAY IN BROWSER</div>
           </div>
         </div>
         <span class="chip chip-teal">Public Web Edition</span>
@@ -29,20 +44,22 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
 
       <section class="hub-hero">
         <div>
-          <div class="hub-kicker">3D MULTIPLAYER ESCAPE ROOM</div>
-          <h1>Walk the Station. Share Clues. Launch Together.</h1>
-          <p class="hub-lead">
-            Host a room straight from your browser, share the room code or QR invite, and run around a 3D Space Station
-            with your crew as blocky astronauts solving fun teamwork puzzles.
-          </p>
-          <div class="hub-actions">
-            <button type="button" class="btn btn-primary" id="hub-quick-host-btn">
-              Host Space Station Mission
-            </button>
-            <button type="button" class="btn" id="hub-quick-solo-btn">
-              Launch Solo Preview
-            </button>
-          </div>
+          <div class="hub-kicker">${escapeHtml(heroKicker)}</div>
+          <h1>${escapeHtml(heroTitle)}</h1>
+          <p class="hub-lead">${escapeHtml(heroLead)}</p>
+          ${
+            featured
+              ? `
+            <div class="hub-actions">
+              <button type="button" class="btn btn-primary" id="hub-quick-host-btn">
+                ${escapeHtml(hostBtnLabel)}
+              </button>
+              <button type="button" class="btn" id="hub-quick-solo-btn">
+                ${escapeHtml(soloBtnLabel)}
+              </button>
+            </div>`
+              : ''
+          }
         </div>
 
         <div class="plate join-box">
@@ -52,14 +69,14 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
           </div>
           <form id="hub-join-form" class="join-form">
             <div class="config-field">
-              <label class="config-label" for="hub-player-name">Your Astronaut Name</label>
-              <input id="hub-player-name" class="input" maxlength="20" placeholder="e.g. AstroAlex" value="${escapeHtml(defaultName)}" required/>
+              <label class="config-label" for="hub-player-name">${escapeHtml(joinNameLabel)}</label>
+              <input id="hub-player-name" class="input" maxlength="20" placeholder="${escapeHtml(joinNamePlaceholder)}" value="${escapeHtml(defaultName)}" required/>
             </div>
             <div class="config-field">
               <label class="config-label" for="hub-room-code">6-Character Room Code</label>
               <div class="join-form-row">
                 <input id="hub-room-code" class="input join-code-input" maxlength="8" placeholder="ABCD23" value="${escapeHtml(prefillCode)}" required/>
-                <button type="submit" class="btn btn-teal">Join Crew</button>
+                <button type="submit" class="btn btn-teal">${escapeHtml(joinBtnLabel)}</button>
               </div>
             </div>
           </form>
@@ -69,7 +86,7 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
       <section aria-labelledby="rooms-heading">
         <div class="section-heading">
           <h2 id="rooms-heading">Choose an Escape Room</h2>
-          <span>${playable.length} PLAYABLE · ${COMING_SOON_ROOMS.length} COMING SOON</span>
+          <span>${playable.length} PLAYABLE · ${unavailable.length} UNAVAILABLE · ${COMING_SOON_ROOMS.length} COMING SOON</span>
         </div>
 
         <div class="rooms-grid">
@@ -90,7 +107,7 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
 
                 <div class="well room-specs">
                   <div>
-                    <span class="spec-label">Crew Size</span>
+                    <span class="spec-label">Team Size</span>
                     <span class="spec-value">${escapeHtml(room.metadata.playersLabel)}</span>
                   </div>
                   <div>
@@ -116,6 +133,32 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
             )
             .join('')}
 
+          ${unavailable
+            .map(
+              (room) => `
+            <article class="plate room-card room-card-locked" aria-disabled="true">
+              <div class="room-banner" style="filter:grayscale(0.7);">${room.metadata.bannerSvg}</div>
+              <div class="room-body">
+                <div>
+                  <div class="room-meta-row" style="margin-bottom:8px;">
+                    <span class="chip chip-crimson">Unavailable</span>
+                    <span class="chip">Archived</span>
+                  </div>
+                  <h3 class="room-title">${escapeHtml(room.metadata.title)}</h3>
+                  <p class="room-desc" style="margin-top:6px;">
+                    Temporarily taken offline while the team focuses on <strong>The Midnight Will</strong>.
+                  </p>
+                </div>
+                <div class="well room-specs">
+                  <div><span class="spec-label">Crew</span><span class="spec-value">${escapeHtml(room.metadata.playersLabel)}</span></div>
+                  <div><span class="spec-label">Timer</span><span class="spec-value">${escapeHtml(room.metadata.durationLabel)}</span></div>
+                  <div><span class="spec-label">Status</span><span class="spec-value">Unavailable</span></div>
+                </div>
+              </div>
+            </article>`,
+            )
+            .join('')}
+
           ${COMING_SOON_ROOMS.map(
             (card) => `
             <article class="plate room-card room-card-locked">
@@ -130,7 +173,7 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
                   <p class="room-desc" style="margin-top:6px;">${escapeHtml(card.description)}</p>
                 </div>
                 <div class="well room-specs">
-                  <div><span class="spec-label">Crew</span><span class="spec-value">${escapeHtml(card.playersLabel)}</span></div>
+                  <div><span class="spec-label">Team</span><span class="spec-value">${escapeHtml(card.playersLabel)}</span></div>
                   <div><span class="spec-label">Timer</span><span class="spec-value">${escapeHtml(card.durationLabel)}</span></div>
                   <div><span class="spec-label">Status</span><span class="spec-value">Locked</span></div>
                 </div>
@@ -153,15 +196,17 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
 
   const getCleanName = () => {
     const val = root.querySelector('#hub-player-name')?.value?.trim();
-    return val || 'Astro1';
+    return val || ui.defaultPlayerName || 'Detective';
   };
 
-  root.querySelector('#hub-quick-host-btn')?.addEventListener('click', () => {
-    onHostRoom('space-station', getCleanName());
-  });
-  root.querySelector('#hub-quick-solo-btn')?.addEventListener('click', () => {
-    onSoloRoom('space-station', getCleanName());
-  });
+  if (featured) {
+    root.querySelector('#hub-quick-host-btn')?.addEventListener('click', () => {
+      onHostRoom(featured.id, getCleanName());
+    });
+    root.querySelector('#hub-quick-solo-btn')?.addEventListener('click', () => {
+      onSoloRoom(featured.id, getCleanName());
+    });
+  }
 
   root.querySelectorAll('[data-host-room]').forEach((btn) => {
     btn.addEventListener('click', () => {

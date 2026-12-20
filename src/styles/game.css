@@ -44,12 +44,12 @@
 
 .room-entry-banner {
   position: absolute;
-  top: 64px;
+  top: 56px;
   left: 50%;
   transform: translate(-50%, -14px);
   z-index: 18;
   width: min(480px, calc(100vw - 28px));
-  padding: 12px 18px;
+  padding: 9px 16px;
   border-radius: var(--radius-md);
   background: rgba(10, 15, 22, 0.92);
   backdrop-filter: blur(10px);

@@ -117,3 +117,122 @@ export function buildAstronautParts(pose, timeSec = 0) {
 
   return parts;
 }
+
+export function hexToRgb(hex) {
+  const clean = String(hex || '#e8a435').replace('#', '');
+  if (clean.length !== 6) return [0.91, 0.64, 0.21];
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  if ([r, g, b].some((n) => Number.isNaN(n))) return [0.91, 0.64, 0.21];
+  return [r, g, b];
+}
+
+export function getRoleColorHex(roleId, roles = []) {
+  if (Array.isArray(roles)) {
+    const matched = roles.find((r) => r.id === roleId);
+    if (matched?.suitHex) return matched.suitHex;
+  }
+  return getRoleSuitHex(roleId);
+}
+
+export function getRoleColorRgb(roleId, roles = []) {
+  return hexToRgb(getRoleColorHex(roleId, roles));
+}
+
+/**
+ * Generates an array of draw items for a blocky Roblox-style Victorian investigator:
+ * tailored trench coat, cream cravat, satchel, expressive face, and fedora hat with role band.
+ */
+export function buildInvestigatorParts(pose, timeSec = 0, roles = []) {
+  const {
+    x = 0,
+    y = 0,
+    z = 0,
+    yaw = 0,
+    walkCycle = 0,
+    speed = 0,
+    waving = false,
+    roleId = 't1-inspector',
+  } = pose;
+
+  const coatColor = getRoleColorRgb(roleId, roles);
+  const darkTrousers = [0.14, 0.14, 0.17];
+  const polishedShoe = [0.09, 0.08, 0.09];
+  const creamShirt = [0.94, 0.90, 0.80];
+  const brassGold = [0.91, 0.69, 0.28];
+  const leatherSatchel = [0.32, 0.19, 0.11];
+  const skinTone = [0.93, 0.78, 0.64];
+  const hatDark = [0.12, 0.11, 0.13];
+
+  const isMoving = speed > 0.15;
+  const stride = isMoving ? Math.sin(walkCycle) * 0.62 : 0;
+  const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 0.055 : Math.sin(timeSec * 2.1) * 0.014;
+
+  const root = mat4Multiply(mat4Translate(x, y + bob, z), mat4RotateY(yaw));
+  const parts = [];
+
+  const pushLocalBox = (parentMat, ox, oy, oz, sx, sy, sz, color, extra = {}) => {
+    const m = mat4Multiply(parentMat, mat4Multiply(mat4Translate(ox, oy, oz), mat4Scale(sx, sy, sz)));
+    parts.push({ shape: 'box', matrix: m, color, ...extra });
+  };
+
+  // Ground shadow disc
+  const shadowMat = mat4Multiply(
+    mat4Translate(x, 0.02, z),
+    mat4Scale(Math.max(0.55, 0.95 - y * 0.2), 0.02, Math.max(0.55, 0.95 - y * 0.2)),
+  );
+  parts.push({ shape: 'cyl', matrix: shadowMat, color: [0.02, 0.02, 0.03], unlit: true });
+
+  // Left Leg
+  const leftHip = mat4Multiply(root, mat4Multiply(mat4Translate(-0.21, 0.72, 0), mat4RotateX(stride)));
+  pushLocalBox(leftHip, 0, -0.36, 0, 0.34, 0.72, 0.38, darkTrousers);
+  pushLocalBox(leftHip, 0, -0.66, -0.04, 0.36, 0.14, 0.44, polishedShoe);
+
+  // Right Leg
+  const rightHip = mat4Multiply(root, mat4Multiply(mat4Translate(0.21, 0.72, 0), mat4RotateX(-stride)));
+  pushLocalBox(rightHip, 0, -0.36, 0, 0.34, 0.72, 0.38, darkTrousers);
+  pushLocalBox(rightHip, 0, -0.66, -0.04, 0.36, 0.14, 0.44, polishedShoe);
+
+  // Tailored Trench Coat Torso
+  pushLocalBox(root, 0, 1.13, 0, 0.84, 0.84, 0.46, coatColor);
+  // Lower flared coat skirt
+  pushLocalBox(root, 0, 0.78, 0, 0.88, 0.22, 0.50, coatColor);
+  // Cream shirt & Victorian cravat on front (-Z)
+  pushLocalBox(root, 0, 1.24, -0.24, 0.28, 0.42, 0.04, creamShirt);
+  pushLocalBox(root, 0, 1.26, -0.26, 0.12, 0.24, 0.03, hatDark);
+  // Brass lapel pin / detective badge
+  pushLocalBox(root, -0.22, 1.32, -0.25, 0.09, 0.09, 0.03, brassGold, { emissive: 0.35 });
+
+  // Leather Case Satchel on back (+Z)
+  pushLocalBox(root, 0, 1.10, 0.31, 0.56, 0.46, 0.20, leatherSatchel);
+  pushLocalBox(root, 0, 1.26, 0.42, 0.14, 0.08, 0.04, brassGold, { emissive: 0.25 });
+
+  // Left Arm
+  const leftShoulder = mat4Multiply(root, mat4Multiply(mat4Translate(-0.60, 1.48, 0), mat4RotateX(-stride * 0.85)));
+  pushLocalBox(leftShoulder, 0, -0.34, 0, 0.30, 0.74, 0.34, coatColor);
+  pushLocalBox(leftShoulder, 0, -0.68, 0, 0.28, 0.14, 0.32, skinTone);
+
+  // Right Arm (waves overhead if waving === true)
+  let rightArmBase = mat4Multiply(root, mat4Translate(0.60, 1.48, 0));
+  if (waving) {
+    const waveTilt = -2.45 + Math.sin(timeSec * 12) * 0.38;
+    rightArmBase = mat4Multiply(rightArmBase, mat4RotateZ(waveTilt));
+  } else {
+    rightArmBase = mat4Multiply(rightArmBase, mat4RotateX(stride * 0.85));
+  }
+  pushLocalBox(rightArmBase, 0, -0.34, 0, 0.30, 0.74, 0.34, coatColor);
+  pushLocalBox(rightArmBase, 0, -0.68, 0, 0.28, 0.14, 0.32, skinTone);
+
+  // Head with friendly investigator face on -Z front
+  pushLocalBox(root, 0, 1.90, 0, 0.66, 0.64, 0.66, skinTone);
+  pushLocalBox(root, 0, 1.90, -0.34, 0.56, 0.52, 0.03, [1, 1, 1], { texture: 'face' });
+
+  // Detective Fedora / Brim Hat accented with role color band
+  pushLocalBox(root, 0, 2.24, 0, 1.04, 0.08, 1.04, hatDark);
+  pushLocalBox(root, 0, 2.34, 0, 0.68, 0.12, 0.68, coatColor, { emissive: 0.2 });
+  pushLocalBox(root, 0, 2.49, 0, 0.64, 0.22, 0.64, hatDark);
+
+  return parts;
+}
+

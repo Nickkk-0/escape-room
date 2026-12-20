@@ -6,7 +6,7 @@
 
 import { randomCode } from './prng.js';
 
-export const DURATION_OPTIONS = [30, 40, 45, 60, 0]; // 0 = untimed
+export const DURATION_OPTIONS = [15, 20, 30, 45, 0]; // 0 = untimed
 
 function createLogEntry(type, authorName, sectorId, text, now) {
   return {
@@ -48,6 +48,10 @@ export function createInitialSession({
 }) {
   const defaultSector = roomPlugin.sectors[0].id;
   const defaultRole = roomPlugin.roles[0].id;
+  const systemName = roomPlugin.ui?.systemName || 'STATION';
+  const initText = roomPlugin.ui?.initMsg
+    ? roomPlugin.ui.initMsg(roomCode)
+    : `Session ${roomCode} ready.`;
 
   return {
     version: 1,
@@ -58,14 +62,14 @@ export function createInitialSession({
     phase: 'lobby', // 'lobby' | 'playing' | 'debrief'
     outcome: null, // 'victory' | 'timeout' | null
     config: {
-      durationMinutes: 40,
+      durationMinutes: roomPlugin.defaultDurationMinutes ?? 40,
       hintPenaltySeconds: 0,
-      seed: randomCode(6),
+      seed: roomPlugin.isScripted ? 'MIDNIGHT' : randomCode(6),
     },
     players: [
       {
         id: hostId,
-        name: String(hostName || 'Commander').slice(0, 22),
+        name: String(hostName || roomPlugin.ui?.defaultPlayerName || 'Commander').slice(0, 22),
         roleId: defaultRole,
         sectorId: defaultSector,
         connected: true,
@@ -79,9 +83,7 @@ export function createInitialSession({
     endsAt: null,
     finishedAt: null,
     pinboard: [],
-    radio: [
-      createLogEntry('system', 'STATION', defaultSector, `Session ${roomCode} initialized in staging bay.`, now),
-    ],
+    radio: [createLogEntry('system', systemName, defaultSector, initText, now)],
     activePing: null,
     hintsUsed: [],
     stats: {
@@ -144,6 +146,9 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
     },
   };
 
+  const defaultSector = roomPlugin.sectors[0].id;
+  const systemName = roomPlugin.ui?.systemName || 'STATION';
+
   const pushRadio = (type, authorName, sectorId, text) => {
     next.radio.push(createLogEntry(type, authorName, sectorId, text, now));
     if (next.radio.length > 90) {
@@ -155,17 +160,21 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
     case 'JOIN_PLAYER': {
       const playerId = String(action.playerId || '');
       if (!playerId) return { session, effects };
-      const cleanName = String(action.name || 'Crew Member').trim().slice(0, 22) || 'Crew Member';
+      const cleanName = String(action.name || 'Team Member').trim().slice(0, 22) || 'Team Member';
       const existing = next.players.find((p) => p.id === playerId);
 
       if (existing) {
         existing.name = cleanName;
         existing.connected = true;
         existing.lastSeen = now;
-        pushRadio('system', 'COMMS', existing.sectorId, `${cleanName} re-established station link.`);
+        pushRadio(
+          'system',
+          'COMMS',
+          existing.sectorId,
+          roomPlugin.ui?.rejoinedMsg ? roomPlugin.ui.rejoinedMsg(cleanName) : `${cleanName} reconnected.`,
+        );
       } else {
         const defaultRole = chooseDefaultRole(next.players, roomPlugin.roles);
-        const defaultSector = roomPlugin.sectors[0].id;
         next.players.push({
           id: playerId,
           name: cleanName,
@@ -175,7 +184,12 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
           isHost: playerId === next.hostId,
           lastSeen: now,
         });
-        pushRadio('system', 'COMMS', defaultSector, `${cleanName} boarded the station.`);
+        pushRadio(
+          'system',
+          'COMMS',
+          defaultSector,
+          roomPlugin.ui?.joinedMsg ? roomPlugin.ui.joinedMsg(cleanName) : `${cleanName} joined the team.`,
+        );
       }
       return { session: next, effects };
     }
@@ -219,7 +233,6 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       const mission = roomPlugin.generateMission(next.config.seed);
       const roomState = roomPlugin.createInitialState(mission);
       const durationMs = next.config.durationMinutes > 0 ? next.config.durationMinutes * 60000 : null;
-      const defaultSector = roomPlugin.sectors[0].id;
 
       next.phase = 'playing';
       next.outcome = null;
@@ -242,11 +255,11 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       }
       pushRadio(
         'system',
-        'STATION',
+        systemName,
         defaultSector,
         roomPlugin.getIntroMessage
           ? roomPlugin.getIntroMessage(mission)
-          : 'Solar storm hit! Restore each station room in sequence to reach the Escape Pod!',
+          : 'Game started! Solve each room together to escape.',
       );
       effects.push({ type: 'SOUND', sound: 'alarm' });
       return { session: next, effects };
@@ -259,9 +272,13 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       if (!player || !sectorExists) return { session, effects };
 
       if (roomPlugin.canAccessSector && !roomPlugin.canAccessSector(next.roomState, action.sectorId, next.mission)) {
-        effects.push({ type: 'TOAST', tone: 'crimson', text: 'Sector bulkhead sealed until prerequisites are cleared.' });
+        effects.push({
+          type: 'TOAST',
+          tone: 'crimson',
+          text: roomPlugin.ui?.lockedSectorMsg || 'Door locked until this room is solved.',
+        });
         effects.push({ type: 'SOUND', sound: 'error' });
-        return { session, effects };
+        return { session: next, effects };
       }
 
       player.sectorId = action.sectorId;
@@ -272,9 +289,9 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
     case 'PING_SECTOR': {
       if (next.phase !== 'playing') return { session, effects };
       const player = next.players.find((p) => p.id === action.playerId);
-      const sectorId = action.sectorId || player?.sectorId || roomPlugin.sectors[0].id;
+      const sectorId = action.sectorId || player?.sectorId || defaultSector;
       const sectorMeta = roomPlugin.sectors.find((s) => s.id === sectorId);
-      const authorName = player?.name || 'Crew';
+      const authorName = player?.name || 'Team';
 
       next.activePing = {
         sectorId,
@@ -292,8 +309,8 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       if (!cleanText) return { session, effects };
       next.pinboard.unshift({
         id: `pin-${now}-${randomCode(4)}`,
-        authorName: player?.name || 'Crew',
-        sectorId: action.sectorId || player?.sectorId || 'bridge',
+        authorName: player?.name || 'Team',
+        sectorId: action.sectorId || player?.sectorId || defaultSector,
         text: cleanText,
         createdAt: now,
       });
@@ -313,7 +330,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       const player = next.players.find((p) => p.id === action.playerId);
       const cleanText = String(action.text || '').trim().slice(0, 240);
       if (!cleanText) return { session, effects };
-      pushRadio('chat', player?.name || 'Crew', player?.sectorId || 'bridge', cleanText);
+      pushRadio('chat', player?.name || 'Team', player?.sectorId || defaultSector, cleanText);
       effects.push({ type: 'SOUND', sound: 'click' });
       return { session: next, effects };
     }
@@ -335,7 +352,12 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       }
 
       const player = next.players.find((p) => p.id === action.playerId);
-      pushRadio('system', 'ADVISOR', player?.sectorId || 'bridge', `${player?.name || 'Crew'} unlocked Tier-${tier} hint for ${subsystemId}.`);
+      pushRadio(
+        'system',
+        'ADVISOR',
+        player?.sectorId || defaultSector,
+        `${player?.name || 'Team'} unlocked Tier-${tier} hint for ${subsystemId}.`,
+      );
       effects.push({ type: 'SOUND', sound: 'ping' });
       return { session: next, effects };
     }
@@ -347,7 +369,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       const player = next.players.find((p) => p.id === action.playerId);
       const result = roomPlugin.reduceAction(next.roomState, action.payload, next.mission, {
         playerId: action.playerId,
-        playerName: player?.name || 'Crew',
+        playerName: player?.name || 'Team',
         now,
       });
 
@@ -356,12 +378,12 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
         next.stats.wrongAttempts += 1;
       }
       if (result.solvedSubsystem) {
-        next.stats.puzzlesSolvedBy[result.solvedSubsystem] = player?.name || 'Crew';
-        next.stats.timeline.push({ label: result.solvedSubsystem, by: player?.name || 'Crew', at: now });
+        next.stats.puzzlesSolvedBy[result.solvedSubsystem] = player?.name || 'Team';
+        next.stats.timeline.push({ label: result.solvedSubsystem, by: player?.name || 'Team', at: now });
       }
       if (Array.isArray(result.logs)) {
         for (const msg of result.logs) {
-          pushRadio('system', 'STATION', result.sectorId || player?.sectorId || 'bridge', msg);
+          pushRadio('system', systemName, result.sectorId || player?.sectorId || defaultSector, msg);
         }
       }
       if (result.sound) {
@@ -391,7 +413,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
         if (tickRes && tickRes.changed) {
           next.roomState = tickRes.roomState;
           if (tickRes.log) {
-            pushRadio('system', 'LAUNCH BAY', 'launchbay', tickRes.log);
+            pushRadio('system', systemName, defaultSector, tickRes.log);
           }
         }
       }
@@ -400,7 +422,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
         next.phase = 'debrief';
         next.outcome = 'timeout';
         next.finishedAt = now;
-        pushRadio('system', 'HELIOS-9', 'bridge', 'Orbital threshold crossed. Telemetry lost.');
+        pushRadio('system', systemName, defaultSector, roomPlugin.ui?.timeoutMsg || 'Time expired.');
         effects.push({ type: 'SOUND', sound: 'alarm' });
       }
       return { session: next, effects };
@@ -419,9 +441,16 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       next.hintsUsed = [];
       next.config = {
         ...next.config,
-        seed: randomCode(6),
+        seed: roomPlugin.isScripted ? next.config.seed : randomCode(6),
       };
-      pushRadio('system', 'STATION', 'bridge', `Returning to staging bay with new mission seed ${next.config.seed}.`);
+      pushRadio(
+        'system',
+        systemName,
+        defaultSector,
+        roomPlugin.ui?.playAgainMsg
+          ? roomPlugin.ui.playAgainMsg(next.config.seed)
+          : `Returning to lobby with seed ${next.config.seed}.`,
+      );
       return { session: next, effects };
     }
 
