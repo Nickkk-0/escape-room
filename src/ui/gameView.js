@@ -135,8 +135,8 @@ export function mountGameView(
         </div>
       </div>
 
-      <!-- Slide-Over Role Brief, Case File & Notes Drawer -->
-      <aside class="clue-drawer" id="clue-drawer" hidden aria-label="Role Briefs, Case File, and Notes">
+      <!-- Slide-Over Case Brief, Case File & Notes Drawer -->
+      <aside class="clue-drawer" id="clue-drawer" hidden aria-label="Case Brief, Case File, and Notes">
         <div class="drawer-header">
           <strong style="font-size:15px;">${escapeHtml(ui.drawerTitle || 'Crew Drawer')}</strong>
           <button type="button" class="btn btn-sm btn-ghost" id="btn-close-drawer">Close</button>
@@ -336,6 +336,7 @@ export function mountGameView(
     if (!drawerOpen) return;
 
     if (drawerTab === 'clues') {
+      const hasRoles = roomPlugin.roles.length > 1;
       const accessible = getAccessibleRoleIds(session, myId, roomPlugin);
       if (!accessible.includes(activeClueRoleId)) {
         activeClueRoleId = accessible[0];
@@ -344,40 +345,44 @@ export function mountGameView(
       const roleObj = roomPlugin.roles.find((r) => r.id === activeClueRoleId) || roomPlugin.roles[0];
       const html = roomPlugin.renderDossier(activeClueRoleId, session.mission);
 
-      body.innerHTML = `
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <div>
-              <strong style="font-size:15px;">${escapeHtml(roleObj.name)}</strong>
-              <div class="dossier-note">${escapeHtml(roleObj.specialty)}</div>
+      if (!hasRoles) {
+        body.innerHTML = html;
+      } else {
+        body.innerHTML = `
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <div>
+                <strong style="font-size:15px;">${escapeHtml(roleObj.name)}</strong>
+                <div class="dossier-note">${escapeHtml(roleObj.specialty)}</div>
+              </div>
+              <span class="chip ${me?.roleId === activeClueRoleId ? 'chip-amber' : 'chip-teal'}">
+                ${me?.roleId === activeClueRoleId ? escapeHtml(ui.yourRoleLabel || 'Your Suit') : escapeHtml(ui.sharedRoleLabel || 'Shared Card')}
+              </span>
             </div>
-            <span class="chip ${me?.roleId === activeClueRoleId ? 'chip-amber' : 'chip-teal'}">
-              ${me?.roleId === activeClueRoleId ? escapeHtml(ui.yourRoleLabel || 'Your Suit') : escapeHtml(ui.sharedRoleLabel || 'Shared Card')}
-            </span>
+            ${
+              accessible.length > 1
+                ? `
+              <div class="role-switcher-strip">
+                ${accessible
+                  .map((rid) => {
+                    const r = roomPlugin.roles.find((item) => item.id === rid);
+                    return `<button type="button" class="seg-btn ${rid === activeClueRoleId ? 'active' : ''}" data-switch-clue="${escapeHtml(rid)}">${escapeHtml(r ? r.name : rid)}</button>`;
+                  })
+                  .join('')}
+              </div>`
+                : ''
+            }
+            ${html}
           </div>
-          ${
-            accessible.length > 1
-              ? `
-            <div class="role-switcher-strip">
-              ${accessible
-                .map((rid) => {
-                  const r = roomPlugin.roles.find((item) => item.id === rid);
-                  return `<button type="button" class="seg-btn ${rid === activeClueRoleId ? 'active' : ''}" data-switch-clue="${escapeHtml(rid)}">${escapeHtml(r ? r.name : rid)}</button>`;
-                })
-                .join('')}
-            </div>`
-              : ''
-          }
-          ${html}
-        </div>
-      `;
+        `;
 
-      body.querySelectorAll('[data-switch-clue]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          activeClueRoleId = btn.getAttribute('data-switch-clue');
-          renderDrawer();
+        body.querySelectorAll('[data-switch-clue]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeClueRoleId = btn.getAttribute('data-switch-clue');
+            renderDrawer();
+          });
         });
-      });
+      }
     } else if (drawerTab === 'notebook') {
       const entries = session.roomState?.notebook || [];
       const inventory = session.roomState?.inventory || [];

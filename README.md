@@ -10,7 +10,7 @@ Play real-time 3D multiplayer escape rooms straight in your browser with zero ba
 
 At **11:30 PM** on his 70th birthday, billionaire clockmaker **Lord Arthur Vance** is found poisoned inside his locked study. Anticipating murder, Vance rigged Vance Manor's 4 central rooms with a **20-minute security lockdown**.
 
-Split into **Team 1** and **Team 2** (up to 6 balanced roles, or solo/small-group auto-sharing) to solve **Puzzle A** and **Puzzle B** in parallel, then reunite for **Puzzle C** in each of the 4 isolated 3D manor rooms:
+Everyone plays equally as **Player** with full shared access to the **Case Brief** and **Case File**. Split into two groups to solve **Puzzle A** and **Puzzle B** in parallel, then reunite for **Puzzle C** in each of the 4 isolated 3D manor rooms:
 
 1. **Room 1 — The Grand Foyer**: Coat-Check Box & Guestbook, Suspect Portraits & Parlor Cryptex, and the Grandfather Clock.
 2. **Room 2 — The Glass Conservatory**: Missing Grams Scale, Red-Filter Blueprint (draggable ruby lens), and the 4-Valve Terrarium.
@@ -20,9 +20,9 @@ Split into **Team 1** and **Team 2** (up to 6 balanced roles, or solo/small-grou
 Prove **The Killer**, **The Poison**, **The Motive**, and **The Hiding Place** before the 20-minute lockdown expires!
 
 ### Key Features
-- **Themeable 3D Engine (`src/engine3d/`)**: Isolated Victorian manor rooms with procedural marble, parquet, wainscoting, glass mullion, and bookshelf textures, a moonlit sky, animated Grandfather Clock pendulum, flickering fireplace embers, sliding wall panels, and blocky Roblox-style Victorian investigator avatars.
+- **Themeable 3D Engine (`src/engine3d/`)**: Isolated Victorian manor rooms with procedural marble, parquet, wainscoting, glass mullion, and bookshelf textures, a moonlit sky, animated Grandfather Clock pendulum, flickering fireplace embers, sliding wall panels, and blocky Roblox-style avatars.
 - **Evidence Chain & Auto-Updating Case File**: Items recovered in earlier rooms (such as the **UV Flashlight** from Room 1 and **Torn Audit Fragment #1** from Room 2) persist inside your **Case File** drawer for Room 4, alongside auto-logged deductions and 3-tier per-puzzle hints.
-- **1 to 12+ Players (Serverless P2P)**: Share a 6-character Room Code, invite URL (`?join=CODE`), or QR code. Unassigned role dossiers unlock automatically for smaller teams or solo play.
+- **1 to 12+ Players (Serverless P2P)**: Share a 6-character Room Code, invite URL (`?join=CODE`), or QR code. All players share the same **Player** setup with equal access to the Case Brief and Case File.
 - **Desktop & Mobile/iPad Controls**: `WASD`/Arrows to walk, `Space` to jump, drag to look, `Q`/`R` to turn camera, `E` to inspect, `F` to wave, `Tab` for Case File, plus an auto-activating virtual touch joystick on phones and tablets.
 
 ---
