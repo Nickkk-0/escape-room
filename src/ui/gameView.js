@@ -23,7 +23,7 @@ function detectTouchCapability() {
 
 export function mountGameView(
   root,
-  { initialSession, roomPlugin, myId, networkStatus, onDispatch, onSendPose, onLeave },
+  { initialSession, roomPlugin, myId, myName, networkStatus, onDispatch, onSendPose, onLeave },
 ) {
   const worldMap = roomPlugin.worldMap || SPACE_STATION_WORLD_MAP;
   const ui = roomPlugin.ui || {};
@@ -43,6 +43,7 @@ export function mountGameView(
   let fadeTimer = null;
 
   const meInit = session.players.find((p) => p.id === myId) || session.players[0];
+  const resolvedMyName = meInit?.id === myId ? meInit.name : myName || meInit?.name || ui.defaultPlayerName || 'Player';
 
   root.innerHTML = `
     <div class="world-stage ${touchMode ? 'touch-mode' : ''}" id="world-stage">
@@ -192,7 +193,7 @@ export function mountGameView(
     glCanvas,
     overlayCanvas,
     myId,
-    myName: meInit?.name || ui.defaultPlayerName || 'Player',
+    myName: resolvedMyName,
     myRoleId: meInit?.roleId || roomPlugin.roles[0].id,
     session,
     roomPlugin,
@@ -435,7 +436,7 @@ export function mountGameView(
       const draft = body.querySelector('#pin-input')?.value || '';
       body.innerHTML = `
         <div class="pinboard-wrap">
-          <p class="dossier-note">Jot down quick team notes or observations for everyone to see.</p>
+          <p class="dossier-note">Jot down quick shared notes or observations for everyone to see.</p>
           <form id="pin-form" class="pin-form">
             <input id="pin-input" class="input" maxlength="160" placeholder="Type clue or note..." value="${escapeHtml(draft)}"/>
             <button type="submit" class="btn btn-primary btn-sm">Save</button>

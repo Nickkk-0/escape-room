@@ -31,7 +31,7 @@ export function generateMidnightWillMission(seed = 'MIDNIGHT') {
       seatingPlaque: 'Physician – Partner – Niece',
       seatingCode: '372',
       hourClue: 'Hour of death: 11',
-      // Displayed out of Roman-numeral order so Team 2 orders I → IV to spell TIME
+      // Displayed out of Roman-numeral order so players order I → IV to spell TIME
       portraits: [
         {
           id: 'croft',

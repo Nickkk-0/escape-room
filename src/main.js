@@ -14,16 +14,19 @@ import { showToast } from './ui/dom.js';
 import { mountGameView } from './ui/gameView.js';
 import { renderHubView } from './ui/hubView.js';
 import { renderLobbyView } from './ui/lobbyView.js';
+import { mountWaitingLobbyView } from './ui/waitingLobbyView.js';
 
 const appRoot = document.getElementById('app');
 const myId = getOrCreateClientId();
 
 let transport = null;
 let controller = null;
+let lobbyHandle = null;
 let gameHandle = null;
 let tickInterval = null;
 let currentNetworkStatus = 'SOLO';
 let guestJoinSent = false;
+let localPlayerName = '';
 let pendingPoses = new Map();
 
 function getSavedName() {
@@ -49,10 +52,19 @@ function makeInviteUrl(roomCode) {
   return url.toString();
 }
 
+function unmountLobbyHandle() {
+  if (lobbyHandle) {
+    lobbyHandle.destroy();
+    lobbyHandle = null;
+    pendingPoses.clear();
+  }
+}
+
 function unmountGameHandle() {
   if (gameHandle) {
     gameHandle.destroy();
     gameHandle = null;
+    pendingPoses.clear();
   }
 }
 
@@ -61,6 +73,7 @@ function cleanupSession() {
     window.clearInterval(tickInterval);
     tickInterval = null;
   }
+  unmountLobbyHandle();
   unmountGameHandle();
   if (transport) {
     transport.destroy();
@@ -76,6 +89,8 @@ function handleIncomingPose(pose) {
   if (!pose || !pose.id) return;
   if (gameHandle) {
     gameHandle.onRemotePose(pose);
+  } else if (lobbyHandle) {
+    lobbyHandle.onRemotePose(pose);
   } else {
     pendingPoses.set(pose.id, pose);
   }
@@ -122,21 +137,46 @@ function renderActiveSession() {
 
   if (session.phase === 'lobby') {
     unmountGameHandle();
-    renderLobbyView(appRoot, {
-      session,
-      roomPlugin,
-      myId,
-      networkStatus: currentNetworkStatus,
-      inviteUrl: makeInviteUrl(session.roomCode),
-      onDispatch: (action) => controller.dispatch(action),
-      onLeave: showHub,
-    });
+    if (roomPlugin.use3DWaitingRoom && roomPlugin.waitingWorldMap) {
+      if (!lobbyHandle) {
+        lobbyHandle = mountWaitingLobbyView(appRoot, {
+          initialSession: session,
+          roomPlugin,
+          myId,
+          myName: localPlayerName,
+          networkStatus: currentNetworkStatus,
+          inviteUrl: makeInviteUrl(session.roomCode),
+          onDispatch: (action) => controller.dispatch(action),
+          onSendPose: (pose) => transport?.sendPose(pose),
+          onLeave: showHub,
+        });
+        for (const pose of pendingPoses.values()) {
+          lobbyHandle.onRemotePose(pose);
+        }
+        pendingPoses.clear();
+      } else {
+        lobbyHandle.update(session, currentNetworkStatus);
+      }
+    } else {
+      unmountLobbyHandle();
+      renderLobbyView(appRoot, {
+        session,
+        roomPlugin,
+        myId,
+        networkStatus: currentNetworkStatus,
+        inviteUrl: makeInviteUrl(session.roomCode),
+        onDispatch: (action) => controller.dispatch(action),
+        onLeave: showHub,
+      });
+    }
   } else if (session.phase === 'playing') {
+    unmountLobbyHandle();
     if (!gameHandle) {
       gameHandle = mountGameView(appRoot, {
         initialSession: session,
         roomPlugin,
         myId,
+        myName: localPlayerName,
         networkStatus: currentNetworkStatus,
         onDispatch: (action) => controller.dispatch(action),
         onSendPose: (pose) => transport?.sendPose(pose),
@@ -150,12 +190,18 @@ function renderActiveSession() {
       gameHandle.update(session, currentNetworkStatus);
     }
   } else if (session.phase === 'debrief') {
+    unmountLobbyHandle();
     unmountGameHandle();
     renderDebriefView(appRoot, {
       session,
       roomPlugin,
       myId,
-      onPlayAgain: () => controller.dispatch({ type: 'PLAY_AGAIN', playerId: myId }),
+      onPlayAgain: () => {
+        controller.dispatch({ type: 'PLAY_AGAIN', playerId: myId });
+        if (session.solo && roomPlugin.skipLobbyInSolo) {
+          controller.dispatch({ type: 'START_MISSION', playerId: myId });
+        }
+      },
       onReturnHub: showHub,
     });
   }
@@ -196,6 +242,7 @@ function startTickLoop() {
 function startHostSession(roomId, hostName, solo = false) {
   cleanupSession();
   saveName(hostName);
+  localPlayerName = hostName;
   const roomPlugin = getRoomById(roomId);
   if (!roomPlugin || roomPlugin.available === false) {
     showToast('That escape room is currently unavailable.', 'crimson');
@@ -237,12 +284,17 @@ function startHostSession(roomId, hostName, solo = false) {
 
   transport.start();
   startTickLoop();
-  renderActiveSession();
+  if (solo && roomPlugin.skipLobbyInSolo) {
+    controller.applyHostAction({ type: 'START_MISSION', playerId: myId });
+  } else {
+    renderActiveSession();
+  }
 }
 
 function joinGuestSession(roomCode, playerName) {
   cleanupSession();
   saveName(playerName);
+  localPlayerName = playerName;
   const cleanCode = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const roomPlugin = getPlayableRooms()[0] || getRoomById('midnight-will');
 
@@ -260,7 +312,7 @@ function joinGuestSession(roomCode, playerName) {
       <div class="plate" style="padding:28px; display:flex; flex-direction:column; gap:14px;">
         <h1>Connecting to Room ${escapeSimple(cleanCode)}...</h1>
         <p class="dossier-note">
-          Linking up with the host team. Make sure the host has the room open!
+          Connecting to the waiting room. Make sure the host has the room open!
         </p>
         <div style="display:flex; gap:10px;">
           <span class="chip chip-amber" id="guest-connect-status">CONNECTING</span>

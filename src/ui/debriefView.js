@@ -38,7 +38,7 @@ export function renderDebriefView(root, { session, roomPlugin, myId, onPlayAgain
         <p class="dossier-note">
           ${escapeHtml(
             isVictory
-              ? ui.victoryDesc || 'Your team completed every room and escaped together!'
+              ? ui.victoryDesc || 'You completed every room and escaped together!'
               : ui.timeoutDesc || 'The timer reached 00:00 before completion. Try again!',
           )}
         </p>
@@ -87,7 +87,7 @@ export function renderDebriefView(root, { session, roomPlugin, myId, onPlayAgain
 
       <section class="plate" style="padding:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
         <div>
-          <strong>Team Size: ${session.players.length}</strong>
+          <strong>Players: ${session.players.length}</strong>
           <p class="dossier-note">${escapeHtml(ui.replayNote || 'Start a new round from the lobby to play again.')}</p>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">

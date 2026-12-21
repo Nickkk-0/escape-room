@@ -160,7 +160,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
     case 'JOIN_PLAYER': {
       const playerId = String(action.playerId || '');
       if (!playerId) return { session, effects };
-      const cleanName = String(action.name || 'Team Member').trim().slice(0, 22) || 'Team Member';
+      const cleanName = String(action.name || 'Player').trim().slice(0, 22) || 'Player';
       const existing = next.players.find((p) => p.id === playerId);
 
       if (existing) {
@@ -188,7 +188,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
           'system',
           'COMMS',
           defaultSector,
-          roomPlugin.ui?.joinedMsg ? roomPlugin.ui.joinedMsg(cleanName) : `${cleanName} joined the team.`,
+          roomPlugin.ui?.joinedMsg ? roomPlugin.ui.joinedMsg(cleanName) : `${cleanName} joined the room.`,
         );
       }
       return { session: next, effects };
@@ -291,7 +291,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       const player = next.players.find((p) => p.id === action.playerId);
       const sectorId = action.sectorId || player?.sectorId || defaultSector;
       const sectorMeta = roomPlugin.sectors.find((s) => s.id === sectorId);
-      const authorName = player?.name || 'Team';
+      const authorName = player?.name || 'Player';
 
       next.activePing = {
         sectorId,
@@ -309,7 +309,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       if (!cleanText) return { session, effects };
       next.pinboard.unshift({
         id: `pin-${now}-${randomCode(4)}`,
-        authorName: player?.name || 'Team',
+        authorName: player?.name || 'Player',
         sectorId: action.sectorId || player?.sectorId || defaultSector,
         text: cleanText,
         createdAt: now,
@@ -330,7 +330,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       const player = next.players.find((p) => p.id === action.playerId);
       const cleanText = String(action.text || '').trim().slice(0, 240);
       if (!cleanText) return { session, effects };
-      pushRadio('chat', player?.name || 'Team', player?.sectorId || defaultSector, cleanText);
+      pushRadio('chat', player?.name || 'Player', player?.sectorId || defaultSector, cleanText);
       effects.push({ type: 'SOUND', sound: 'click' });
       return { session: next, effects };
     }
@@ -356,7 +356,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
         'system',
         'ADVISOR',
         player?.sectorId || defaultSector,
-        `${player?.name || 'Team'} unlocked Tier-${tier} hint for ${subsystemId}.`,
+        `${player?.name || 'Player'} unlocked Tier-${tier} hint for ${subsystemId}.`,
       );
       effects.push({ type: 'SOUND', sound: 'ping' });
       return { session: next, effects };
@@ -369,7 +369,7 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
       const player = next.players.find((p) => p.id === action.playerId);
       const result = roomPlugin.reduceAction(next.roomState, action.payload, next.mission, {
         playerId: action.playerId,
-        playerName: player?.name || 'Team',
+        playerName: player?.name || 'Player',
         now,
       });
 
@@ -378,8 +378,8 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
         next.stats.wrongAttempts += 1;
       }
       if (result.solvedSubsystem) {
-        next.stats.puzzlesSolvedBy[result.solvedSubsystem] = player?.name || 'Team';
-        next.stats.timeline.push({ label: result.solvedSubsystem, by: player?.name || 'Team', at: now });
+        next.stats.puzzlesSolvedBy[result.solvedSubsystem] = player?.name || 'Player';
+        next.stats.timeline.push({ label: result.solvedSubsystem, by: player?.name || 'Player', at: now });
       }
       if (Array.isArray(result.logs)) {
         for (const msg of result.logs) {
