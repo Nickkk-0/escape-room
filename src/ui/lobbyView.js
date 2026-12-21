@@ -17,6 +17,7 @@ export function renderLobbyView(
   const connectedCount = session.players.filter((p) => p.connected !== false).length;
   const ui = roomPlugin.ui || {};
   const durations = roomPlugin.durationOptions || DURATION_OPTIONS;
+  const hasRoles = roomPlugin.roles.length > 1;
 
   let qrSvg = '';
   if (!session.solo && inviteUrl) {
@@ -32,7 +33,7 @@ export function renderLobbyView(
       <header class="lobby-header">
         <div class="lobby-title-block">
           <h1>${escapeHtml(roomPlugin.metadata.title)} — Lobby</h1>
-          <p>${escapeHtml(ui.lobbySubtitle || 'Pick your role, then start together!')}</p>
+          <p>${escapeHtml(ui.lobbySubtitle || 'Gather your players, then start together!')}</p>
         </div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <span id="lobby-net-chip" class="chip chip-teal">${escapeHtml(networkStatus)}</span>
@@ -48,7 +49,11 @@ export function renderLobbyView(
             <div class="plate invite-card">
               <h2>Solo / Preview Mode</h2>
               <p class="dossier-note">
-                Testing or playing solo! Any unclaimed role briefs automatically unlock inside your in-game drawer so you can solve every room alone.
+                ${
+                  hasRoles
+                    ? 'Testing or playing solo! Any unclaimed role briefs automatically unlock inside your in-game drawer so you can solve every room alone.'
+                    : 'Testing or playing solo! Open the Case File drawer anytime in-game to review the Case Brief, collected evidence, and clues.'
+                }
               </p>
             </div>`
               : `
@@ -131,6 +136,9 @@ export function renderLobbyView(
         </aside>
 
         <main class="lobby-main">
+          ${
+            hasRoles
+              ? `
           <div class="plate roles-card">
             <div class="roles-card-head">
               <div>
@@ -174,10 +182,15 @@ export function renderLobbyView(
                 })
                 .join('')}
             </div>
-          </div>
+          </div>`
+              : ''
+          }
 
           <div class="plate roster-card">
-            <h2>${escapeHtml(ui.rosterHeading || 'Team Roster')}</h2>
+            <div class="roles-card-head" style="margin-bottom:${hasRoles ? '12px' : '8px'};">
+              <h2>${escapeHtml(ui.rosterHeading || 'Players')}</h2>
+              ${hasRoles ? '' : `<span class="chip">${connectedCount} Player${connectedCount === 1 ? '' : 's'}</span>`}
+            </div>
             <div class="roster-list">
               ${session.players
                 .map((p) => {
@@ -186,7 +199,7 @@ export function renderLobbyView(
                     <div class="well roster-item">
                       <div>
                         <div class="roster-item-name">${escapeHtml(p.name)}${p.id === myId ? ' (You)' : ''}</div>
-                        <div class="roster-item-role">${escapeHtml(roleObj ? roleObj.name : p.roleId)}</div>
+                        <div class="roster-item-role">${escapeHtml(roleObj ? roleObj.name : 'Player')}</div>
                       </div>
                       <span class="chip ${p.isHost ? 'chip-amber' : 'chip-teal'}">${p.isHost ? 'Host' : 'Player'}</span>
                     </div>`;

@@ -153,7 +153,7 @@ export function buildInvestigatorParts(pose, timeSec = 0, roles = []) {
     walkCycle = 0,
     speed = 0,
     waving = false,
-    roleId = 't1-inspector',
+    roleId = 'player',
   } = pose;
 
   const coatColor = getRoleColorRgb(roleId, roles);

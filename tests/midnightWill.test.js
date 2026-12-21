@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createInitialSession, reduceSessionAction } from '../src/core/engine.js';
+import { createInitialSession, getAccessibleRoleIds, reduceSessionAction } from '../src/core/engine.js';
 import { getPlayableRooms, getUnavailableRooms } from '../src/core/registry.js';
 import { buildInvestigatorParts } from '../src/engine3d/avatarRig.js';
 import {
@@ -67,11 +67,21 @@ test('The Midnight Will full 4-room 12-puzzle playthrough, gating checks, dossie
   assert.equal(canAccessSector(state, 'library'), false);
   assert.equal(canAccessSector(state, 'study'), false);
 
-  // 2. All 6 role dossiers render cleanly
-  for (const role of MIDNIGHT_WILL_ROLES) {
-    const html = renderMidnightWillDossier(role.id, mission);
-    assert.ok(html.includes('dossier-card'));
-    assert.ok(html.includes(role.code));
+  // 2. Single uniform Player entry and shared Case Brief render cleanly without named roles
+  assert.equal(MIDNIGHT_WILL_ROLES.length, 1);
+  assert.equal(MIDNIGHT_WILL_ROLES[0].id, 'player');
+  assert.equal(MIDNIGHT_WILL_ROLES[0].name, 'Player');
+  const dossierHtml = renderMidnightWillDossier('player', mission);
+  assert.ok(dossierHtml.includes('dossier-card'));
+  for (const removed of [
+    'Chief Inspector',
+    'Estate Archivist',
+    'Forensic Chemist',
+    'Portrait Curator',
+    'Botanical Scout',
+    'Master Horologist',
+  ]) {
+    assert.equal(dossierHtml.includes(removed), false, `Removed role "${removed}" should not appear`);
   }
 
   // 3. All 12 modals render cleanly before solving
@@ -260,7 +270,7 @@ test('manorMap isolates rooms, spawns 12 players cleanly, clamps camera, gates d
   assert.equal(studySigns.some((s) => s.text.includes('Coat-Check')), false);
 
   const avatar = buildInvestigatorParts(
-    { x: 0, y: 0, z: 0, yaw: 0, speed: 2, walkCycle: 1, waving: true, roleId: 't1-inspector' },
+    { x: 0, y: 0, z: 0, yaw: 0, speed: 2, walkCycle: 1, waving: true, roleId: 'player' },
     1.2,
     MIDNIGHT_WILL_ROLES,
   );
@@ -268,12 +278,12 @@ test('manorMap isolates rooms, spawns 12 players cleanly, clamps camera, gates d
   assert.ok(avatar.some((p) => p.texture === 'face'));
 });
 
-test('Engine defaults Midnight Will to 20 minutes and balances 6 players 3v3 across Team 1 and Team 2', () => {
+test('Engine defaults Midnight Will to 20 minutes and assigns every player the uniform Player entry', () => {
   let session = createInitialSession({
     roomPlugin: midnightWillRoom,
     roomCode: 'VANCE1',
     hostId: 'p1',
-    hostName: 'Detective1',
+    hostName: 'Player1',
     now: 1000,
   });
 
@@ -283,21 +293,16 @@ test('Engine defaults Midnight Will to 20 minutes and balances 6 players 3v3 acr
   for (let i = 2; i <= 6; i++) {
     session = reduceSessionAction(
       session,
-      { type: 'JOIN_PLAYER', playerId: `p${i}`, name: `Detective${i}` },
+      { type: 'JOIN_PLAYER', playerId: `p${i}`, name: `Player${i}` },
       midnightWillRoom,
       1000 + i * 10,
     ).session;
   }
 
-  let team1 = 0;
-  let team2 = 0;
   for (const p of session.players) {
-    const role = MIDNIGHT_WILL_ROLES.find((r) => r.id === p.roleId);
-    if (role.code === 'TEAM 1') team1++;
-    if (role.code === 'TEAM 2') team2++;
+    assert.equal(p.roleId, 'player');
+    assert.deepEqual(getAccessibleRoleIds(session, p.id, midnightWillRoom), ['player']);
   }
-  assert.equal(team1, 3);
-  assert.equal(team2, 3);
 
   session = reduceSessionAction(session, { type: 'START_MISSION', playerId: 'p1' }, midnightWillRoom, 2000).session;
   assert.equal(session.phase, 'playing');
