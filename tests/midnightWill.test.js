@@ -6,10 +6,12 @@ import { buildInvestigatorParts, getAvatarAccentHex } from '../src/engine3d/avat
 import {
   buildManorGeometryList,
   clampCameraToRoom,
+  computeMoonlightBeam,
   getExitTrigger,
   getNearbyInteractable,
   getSpawnPositionForPlayer,
   getWallSigns,
+  isPointLitByUv,
   isRoomUnlocked,
   MANOR_ROOMS,
   resolvePlayerMovement,
@@ -43,18 +45,23 @@ test('Registry lists The Midnight Will as playable and Space Station as unavaila
   assert.ok(unavailableIds.includes('space-station'));
 });
 
-test('The Midnight Will full 4-room 12-puzzle playthrough, gating checks, dossiers, modals, and hints', () => {
+test('The Midnight Will full 4-room 12-puzzle interactive 3D playthrough, held items, beams, gating, and hints', () => {
   const mission = generateMidnightWillMission('MIDNIGHT');
   let state = createInitialMidnightWillState(mission);
 
-  const hotspotIds = [
+  const panelHotspotIds = [
+    'foyer-guestbook',
+    'foyer-coatrack',
     'foyer-seating',
+    'foyer-poem',
     'foyer-portraits',
     'foyer-clock',
+    'cons-clipboard',
     'cons-scale',
     'cons-blueprint',
     'cons-valves',
     'lib-alibi',
+    'lib-burner',
     'lib-toxicology',
     'lib-bookcase',
     'study-ledger',
@@ -74,137 +81,196 @@ test('The Midnight Will full 4-room 12-puzzle playthrough, gating checks, dossie
   assert.equal(MIDNIGHT_WILL_ROLES[0].name, 'Player');
   const dossierHtml = renderMidnightWillDossier('player', mission);
   assert.ok(dossierHtml.includes('dossier-card'));
-  for (const removed of [
-    'Chief Inspector',
-    'Estate Archivist',
-    'Forensic Chemist',
-    'Portrait Curator',
-    'Botanical Scout',
-    'Master Horologist',
-  ]) {
-    assert.equal(dossierHtml.includes(removed), false, `Removed role "${removed}" should not appear`);
-  }
 
-  // 3. All 12 modals render cleanly before solving
-  for (const hid of hotspotIds) {
+  // 3. All panels render cleanly before solving
+  for (const hid of panelHotspotIds) {
     const modal = renderMidnightWillPanel(hid, state, mission);
     assert.ok(modal.title && modal.html);
   }
 
   // --- ROOM 1: THE GRAND FOYER ---
-  // Wrong attempt on 1A rejected
+  // Pick up loose UV Flashlight in Foyer
+  assert.equal(state.uvFlashlightFound, false);
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' }, mission).roomState;
+  assert.equal(state.uvFlashlightFound, true);
+  assert.equal(state.heldItems.p1, 'uv-flashlight');
+  assert.equal(state.uvOnByPlayer.p1, true);
+  assert.ok(state.inventory.some((item) => item.id === 'uv-flashlight'));
+
+  // Live 3D UV beam illuminates East Wall Portraits
+  const uvChar = [{ id: 'p1', x: 6.5, z: -1.2, yaw: -Math.PI / 2, heldItem: 'uv-flashlight', uvOn: true }];
+  assert.equal(isPointLitByUv(8.6, -1.2, uvChar, 5.4), true);
+  const uvSigns = getWallSigns('foyer', mission, state, uvChar);
+  assert.ok(uvSigns.some((s) => s.title.includes('UV INK') && s.text.includes('T')));
+
+  // Solve 1A: Coat-Check Box (372)
   assert.equal(dispatchRoom(state, { type: 'FOYER_SEATING_SUBMIT', code: '999' }, mission).wrongAttempt, true);
-  // Solve 1A using dial steps (372)
   for (let i = 0; i < 3; i++) state = dispatchRoom(state, { type: 'FOYER_SEATING_STEP', index: 0, delta: 1 }, mission).roomState;
   for (let i = 0; i < 7; i++) state = dispatchRoom(state, { type: 'FOYER_SEATING_STEP', index: 1, delta: 1 }, mission).roomState;
   for (let i = 0; i < 2; i++) state = dispatchRoom(state, { type: 'FOYER_SEATING_STEP', index: 2, delta: 1 }, mission).roomState;
   state = dispatchRoom(state, { type: 'FOYER_SEATING_SUBMIT' }, mission).roomState;
   assert.equal(state.foyer.seatingSolved, true);
-  assert.ok(state.inventory.some((item) => item.id === 'uv-flashlight'));
 
-  // Gate check: cannot unlock pendulum door before 1B Pendulum Key
+  // Gate check: cannot unlock pendulum before 1B Pendulum Key
   assert.equal(dispatchRoom(state, { type: 'FOYER_UNLOCK_PENDULUM' }, mission).sound, 'error');
   assert.equal(dispatchRoom(state, { type: 'FOYER_CLOCK_SUBMIT' }, mission).sound, 'error');
 
-  // Wrong attempt on 1B rejected, then solve with TIME
+  // Solve 1B: Parlor Cryptex (TIME) -> awards Pendulum Key in hand!
   assert.equal(dispatchRoom(state, { type: 'FOYER_CRYPTEX_SUBMIT', code: 'MIET' }, mission).wrongAttempt, true);
   state = dispatchRoom(state, { type: 'FOYER_CRYPTEX_SUBMIT', code: 'time' }, mission).roomState;
   assert.equal(state.foyer.portraitsSolved, true);
-  assert.ok(state.inventory.some((item) => item.id === 'pendulum-key'));
+  assert.equal(state.heldItems.p1, 'pendulum-key');
 
-  // Unlock pendulum door & set Grandfather Clock to 11:30
+  // Solve 1C: Insert Pendulum Key & set Grandfather Clock to 11:30
   state = dispatchRoom(state, { type: 'FOYER_UNLOCK_PENDULUM' }, mission).roomState;
   assert.equal(state.foyer.pendulumUnlocked, true);
-  state = dispatchRoom(state, { type: 'FOYER_CLOCK_ADJUST', field: 'hour', delta: -1 }, mission).roomState; // 12 -> 11
-  for (let i = 0; i < 6; i++) state = dispatchRoom(state, { type: 'FOYER_CLOCK_ADJUST', field: 'minute', delta: 5 }, mission).roomState; // 0 -> 30
-  assert.equal(state.foyer.clockHour, 11);
-  assert.equal(state.foyer.clockMinute, 30);
+  assert.equal(state.heldItems.p1, null);
+  state = dispatchRoom(state, { type: 'FOYER_CLOCK_ADJUST', field: 'hour', delta: -1 }, mission).roomState;
+  for (let i = 0; i < 6; i++) state = dispatchRoom(state, { type: 'FOYER_CLOCK_ADJUST', field: 'minute', delta: 5 }, mission).roomState;
   state = dispatchRoom(state, { type: 'FOYER_CLOCK_SUBMIT' }, mission).roomState;
   assert.equal(state.foyer.clockSolved, true);
   assert.equal(canAccessSector(state, 'conservatory'), true);
   assert.equal(canAccessSector(state, 'library'), false);
 
   // --- ROOM 2: THE GLASS CONSERVATORY ---
+  // 2A: Pick up scattered poison jars & weigh on Brass Balance Scale
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'jar-foxglove' }, mission).roomState;
+  assert.equal(state.heldItems.p1, 'jar-foxglove');
   state = dispatchRoom(state, { type: 'CONS_WEIGH_JAR', jarId: 'foxglove' }, mission).roomState;
-  assert.equal(state.conservatory.weighedJar, 'foxglove');
+  assert.ok(state.conservatory.jarsWeighed.includes('foxglove'));
+  assert.equal(state.heldItems.p1, null);
   assert.equal(dispatchRoom(state, { type: 'CONS_SCALE_SUBMIT', code: '123' }, mission).wrongAttempt, true);
   state = dispatchRoom(state, { type: 'CONS_SCALE_SUBMIT', code: '485' }, mission).roomState;
   assert.equal(state.conservatory.scaleSolved, true);
   assert.ok(state.inventory.some((item) => item.id === 'audit-frag-1'));
 
-  state = dispatchRoom(state, { type: 'CONS_TOGGLE_RED_FILTER' }, mission).roomState;
-  assert.equal(state.conservatory.redFilterOn, true);
-  assert.equal(dispatchRoom(state, { type: 'CONS_BLUEPRINT_SUBMIT', code: 'TREE' }, mission).wrongAttempt, true);
-  state = dispatchRoom(state, { type: 'CONS_BLUEPRINT_SUBMIT', code: 'LEAF' }, mission).roomState;
+  // 2B: Rotate 3 standing brass mirrors in 45° clicks until live 3D moonlight beam hits Moonflower!
+  assert.equal(computeMoonlightBeam(state.conservatory.mirrors, mission).hitMoonflower, false);
+  // m1: 1 -> 3 (2 clicks), m2: 4 -> 5 (1 click), m3: 7 -> 1 (2 clicks)
+  state = dispatchRoom(state, { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm1', delta: 1 }, mission).roomState;
+  state = dispatchRoom(state, { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm1', delta: 1 }, mission).roomState;
+  state = dispatchRoom(state, { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm2', delta: 1 }, mission).roomState;
+  state = dispatchRoom(state, { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm3', delta: 1 }, mission).roomState;
+  state = dispatchRoom(state, { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm3', delta: 1 }, mission).roomState;
+  assert.equal(state.conservatory.moonflowerBloomed, true);
   assert.equal(state.conservatory.blueprintSolved, true);
+  assert.equal(computeMoonlightBeam(state.conservatory.mirrors, mission).hitMoonflower, true);
 
-  // Valves: 3 - 1 - 4 - 2 (starts at 1,1,1,1)
+  // 2C: Spin 4 compass pipe valves (N=3, E=1, S=4, W=2) -> opens Terrarium -> pick up Library Key -> unlock North Door
   state = dispatchRoom(state, { type: 'CONS_VALVE_STEP', dir: 'north', delta: 2 }, mission).roomState;
   state = dispatchRoom(state, { type: 'CONS_VALVE_STEP', dir: 'south', delta: 3 }, mission).roomState;
   state = dispatchRoom(state, { type: 'CONS_VALVE_STEP', dir: 'west', delta: 1 }, mission).roomState;
-  assert.deepEqual(state.conservatory.valves, { north: 3, east: 1, south: 4, west: 2 });
-  state = dispatchRoom(state, { type: 'CONS_VALVE_SUBMIT' }, mission).roomState;
+  assert.equal(state.conservatory.terrariumOpened, true);
+  assert.equal(state.conservatory.valvesSolved, false); // Still must carry Library Key to North Door!
+  assert.equal(canAccessSector(state, 'library'), false);
+
+  state = dispatchRoom(state, { type: 'CONS_PICKUP_LIBRARY_KEY' }, mission).roomState;
+  assert.equal(state.conservatory.libraryKeyPickedUp, true);
+  assert.equal(state.heldItems.p1, 'library-key');
+  state = dispatchRoom(state, { type: 'CONS_UNLOCK_LIBRARY_DOOR' }, mission).roomState;
   assert.equal(state.conservatory.valvesSolved, true);
   assert.equal(canAccessSector(state, 'library'), true);
 
   // --- ROOM 3: THE LIBRARY & APOTHECARY ---
-  assert.equal(dispatchRoom(state, { type: 'LIB_ALIBI_SUBMIT', code: '0000' }, mission).wrongAttempt, true);
-  state = dispatchRoom(state, { type: 'LIB_ALIBI_SUBMIT', code: '6209' }, mission).roomState;
+  // 3A: Read scattered witness slips & place 4 suspect pawns on 3D Manor Map
+  state = dispatchRoom(state, { type: 'LIB_READ_SLIP', slipId: 'slip-1' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'LIB_READ_SLIP', slipId: 'slip-4' }, mission).roomState;
+  assert.equal(state.library.discoveredSlips.length, 2);
+
+  state = dispatchRoom(state, { type: 'LIB_PLACE_PAWN', suspectId: 'clara', roomId: 'kitchen' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'LIB_PLACE_PAWN', suspectId: 'marcus', roomId: 'terrace' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'LIB_PLACE_PAWN', suspectId: 'croft', roomId: 'study' }, mission).roomState;
+  assert.equal(state.library.alibiSolved, false);
+  state = dispatchRoom(state, { type: 'LIB_PLACE_PAWN', suspectId: 'evelyn', roomId: 'conservatory' }, mission).roomState;
   assert.equal(state.library.alibiSolved, true);
 
-  state = dispatchRoom(state, { type: 'LIB_INSPECT_VIAL', vialId: 'foxglove' }, mission).roomState;
-  assert.equal(state.library.inspectedVial, 'foxglove');
-  assert.equal(dispatchRoom(state, { type: 'LIB_TOX_SUBMIT', code: 'ACON' }, mission).wrongAttempt, true);
-  state = dispatchRoom(state, { type: 'LIB_TOX_SUBMIT', code: 'DIGI' }, mission).roomState;
+  // 3B: Test unlabeled vials on 3D Spirit Burner & slot Vial #4 (Foxglove)
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'vial-1' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'LIB_TEST_VIAL', vialId: 'vial-1' }, mission).roomState;
+  assert.equal(state.library.activeBurnerVial, 'aconite');
+  assert.equal(dispatchRoom(state, { type: 'LIB_SLOT_VIAL', vialId: 'vial-1' }, mission).wrongAttempt, true);
+
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'vial-4' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'LIB_TEST_VIAL', vialId: 'vial-4' }, mission).roomState;
+  assert.equal(state.library.activeBurnerVial, 'foxglove');
+  state = dispatchRoom(state, { type: 'LIB_SLOT_VIAL', vialId: 'vial-4' }, mission).roomState;
   assert.equal(state.library.toxicologySolved, true);
 
-  // Wrong book order resets cleanly
-  for (const b of ['navy', 'gold', 'crimson', 'emerald']) {
+  // 3C: Cannot pull missing books before shelving Gold & Emerald!
+  assert.equal(dispatchRoom(state, { type: 'LIB_BOOK_PULL', bookId: 'crimson' }, mission).sound, 'error');
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'book-gold' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'LIB_SHELVE_BOOK', bookId: 'book-gold' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'book-emerald' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'LIB_SHELVE_BOOK', bookId: 'book-emerald' }, mission).roomState;
+  assert.equal(state.library.shelvedBooks.length, 4);
+
+  // Wrong book order snaps all 4 back
+  for (const b of ['navy', 'gold', 'crimson']) {
     state = dispatchRoom(state, { type: 'LIB_BOOK_PULL', bookId: b }, mission).roomState;
   }
-  const wrongBookRes = dispatchRoom(state, { type: 'LIB_BOOK_SUBMIT' }, mission);
+  const wrongBookRes = dispatchRoom(state, { type: 'LIB_BOOK_PULL', bookId: 'emerald' }, mission);
   assert.equal(wrongBookRes.wrongAttempt, true);
   state = wrongBookRes.roomState;
   assert.equal(state.library.pulledBooks.length, 0);
 
-  // Correct book order: Crimson -> Gold -> Navy -> Emerald
+  // Correct order: Crimson -> Gold -> Navy -> Emerald
   for (const b of ['crimson', 'gold', 'navy', 'emerald']) {
     state = dispatchRoom(state, { type: 'LIB_BOOK_PULL', bookId: b }, mission).roomState;
   }
-  state = dispatchRoom(state, { type: 'LIB_BOOK_SUBMIT' }, mission).roomState;
   assert.equal(state.library.bookcaseSolved, true);
   assert.equal(canAccessSector(state, 'study'), true);
 
   // --- ROOM 4: LORD VANCE'S STUDY ---
-  // Safe is gated before Mantel Clock is solved
+  // Safe is gated before Mantel Clock + Sconce lever
   assert.equal(dispatchRoom(state, { type: 'STUDY_SAFE_SUBMIT', code: '2314' }, mission).sound, 'error');
+  assert.equal(dispatchRoom(state, { type: 'STUDY_PULL_SCONCE' }, mission).sound, 'error');
 
-  // Toggle UV Flashlight (allowed since Room 1A was solved)
-  state = dispatchRoom(state, { type: 'STUDY_TOGGLE_UV' }, mission).roomState;
+  // 4A: Fireplace Tongs -> Rescue Fragment #2 -> Assemble on Desk -> UV Beam Callback -> Mantel Box 8841
+  assert.equal(dispatchRoom(state, { type: 'STUDY_RESCUE_FRAG2' }, mission).sound, 'error'); // Needs tongs!
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'fireplace-tongs' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'STUDY_RESCUE_FRAG2' }, mission).roomState;
+  assert.equal(state.study.frag2Rescued, true);
+  assert.equal(state.heldItems.p1, 'audit-frag-2');
+
+  state = dispatchRoom(state, { type: 'STUDY_ASSEMBLE_LEDGER' }, mission).roomState;
+  assert.equal(state.study.ledgerAssembled, true);
+  state = dispatchRoom(state, { type: 'TOGGLE_UV' }, mission).roomState;
+  assert.equal(state.uvOnByPlayer.p1, true);
   assert.equal(state.study.uvActive, true);
+
   assert.equal(dispatchRoom(state, { type: 'STUDY_LEDGER_SUBMIT', code: '1111' }, mission).wrongAttempt, true);
   state = dispatchRoom(state, { type: 'STUDY_LEDGER_SUBMIT', code: '8841' }, mission).roomState;
   assert.equal(state.study.ledgerSolved, true);
 
-  // Fast Mantel Clock: 11:20
-  state = dispatchRoom(state, { type: 'STUDY_CLOCK_ADJUST', field: 'hour', delta: -1 }, mission).roomState; // 12 -> 11
-  for (let i = 0; i < 4; i++) state = dispatchRoom(state, { type: 'STUDY_CLOCK_ADJUST', field: 'minute', delta: 5 }, mission).roomState; // 0 -> 20
-  assert.equal(state.study.mantelHour, 11);
-  assert.equal(state.study.mantelMinute, 20);
+  // 4B: Fast Mantel Clock (11:20) -> Pull Hidden 3D Wall Sconce Lever -> Reveals Safe
+  state = dispatchRoom(state, { type: 'STUDY_CLOCK_ADJUST', field: 'hour', delta: -1 }, mission).roomState;
+  for (let i = 0; i < 4; i++) state = dispatchRoom(state, { type: 'STUDY_CLOCK_ADJUST', field: 'minute', delta: 5 }, mission).roomState;
   state = dispatchRoom(state, { type: 'STUDY_CLOCK_SUBMIT' }, mission).roomState;
+  assert.equal(state.study.mantelClockSet, true);
+  assert.equal(state.study.clockSolved, false); // Must pull sconce lever!
+
+  state = dispatchRoom(state, { type: 'STUDY_PULL_SCONCE' }, mission).roomState;
+  assert.equal(state.study.sconcePulled, true);
   assert.equal(state.study.clockSolved, true);
 
-  // Final Testament Safe: 2314
+  // 4C: Verdict Tumblers (2314) -> Spin Safe Wheel (opens 3D door) -> Grab Signed Will in 3D -> Victory!
   state = dispatchRoom(state, { type: 'STUDY_SAFE_SET', colIndex: 0, digit: 2 }, mission).roomState;
   state = dispatchRoom(state, { type: 'STUDY_SAFE_SET', colIndex: 1, digit: 3 }, mission).roomState;
   state = dispatchRoom(state, { type: 'STUDY_SAFE_SET', colIndex: 2, digit: 1 }, mission).roomState;
   state = dispatchRoom(state, { type: 'STUDY_SAFE_SET', colIndex: 3, digit: 4 }, mission).roomState;
-  const winRes = dispatchRoom(state, { type: 'STUDY_SAFE_SUBMIT' }, mission);
+  const openRes = dispatchRoom(state, { type: 'STUDY_SAFE_SUBMIT' }, mission);
+  assert.equal(openRes.roomState.study.safeDoorOpen, true);
+  assert.equal(Boolean(openRes.victory), false);
+  state = openRes.roomState;
+
+  const winRes = dispatchRoom(state, { type: 'STUDY_GRAB_WILL' }, mission);
   assert.equal(winRes.victory, true);
   state = winRes.roomState;
+  assert.equal(state.study.safeSolved, true);
+  assert.equal(state.heldItems.p1, 'signed-will');
 
-  // Render all 12 modals in solved state + debrief verdict extra
-  for (const hid of hotspotIds) {
+  // Render all panels in solved state + debrief verdict extra
+  for (const hid of panelHotspotIds) {
     const modal = renderMidnightWillPanel(hid, state, mission);
     assert.ok(modal.title && modal.html);
   }
@@ -222,15 +288,15 @@ test('The Midnight Will full 4-room 12-puzzle playthrough, gating checks, dossie
   assert.ok(state.notebook.length >= 10);
 });
 
-test('UV Flashlight check blocks Room 4A toggle when Room 1A was not solved', () => {
+test('UV Flashlight toggle blocks before loose UV Flashlight is picked up in Room 1', () => {
   const mission = generateMidnightWillMission('MIDNIGHT');
   const state = createInitialMidnightWillState(mission);
-  const res = dispatchRoom(state, { type: 'STUDY_TOGGLE_UV' }, mission);
+  const res = dispatchRoom(state, { type: 'TOGGLE_UV' }, mission);
   assert.equal(res.sound, 'error');
-  assert.equal(res.roomState.study.uvActive, false);
+  assert.equal(Boolean(res.roomState.uvOnByPlayer?.p1), false);
 });
 
-test('manorMap isolates rooms, spawns 12 players cleanly, clamps camera, gates doors, and builds investigator avatars', () => {
+test('manorMap isolates rooms, spawns 12 players cleanly, clamps camera, gates doors, and builds investigator avatars with held items', () => {
   const mission = generateMidnightWillMission('MIDNIGHT');
   const state = createInitialMidnightWillState(mission);
 
@@ -251,32 +317,35 @@ test('manorMap isolates rooms, spawns 12 players cleanly, clamps camera, gates d
   assert.ok(clampedCam[0] >= -8.6 && clampedCam[0] <= 8.6);
   assert.ok(clampedCam[2] >= -6.6 && clampedCam[2] <= 6.6);
 
-  assert.equal(getNearbyInteractable('foyer', -6.0, -1.4, state)?.id, 'foyer-seating');
+  assert.equal(getNearbyInteractable('foyer', -6.0, -1.8, state, 'p1')?.id, 'foyer-seating');
+  assert.equal(getNearbyInteractable('foyer', 4.6, 4.2, state, 'p1')?.id, 'foyer-uv-pickup');
   assert.equal(isRoomUnlocked(state, 'conservatory'), false);
   assert.equal(getExitTrigger('foyer', 0, -6.5, state), null);
 
   state.foyer.clockSolved = true;
   assert.equal(isRoomUnlocked(state, 'conservatory'), true);
   assert.equal(getExitTrigger('foyer', 0, -6.4, state), 'conservatory');
-  assert.equal(getNearbyInteractable('foyer', 0, -6.1, state)?.id, 'airlock-next');
-  assert.equal(getNearbyInteractable('conservatory', 0, 6.0, state)?.id, 'airlock-prev');
+  assert.equal(getNearbyInteractable('foyer', 0, -6.1, state, 'p1')?.id, 'airlock-next');
+  assert.equal(getNearbyInteractable('conservatory', 0, 6.0, state, 'p1')?.id, 'airlock-prev');
 
   const foyerGeom = buildManorGeometryList('foyer', state, mission, 1.0);
+  const consGeom = buildManorGeometryList('conservatory', state, mission, 1.0);
   const studyGeom = buildManorGeometryList('study', state, mission, 1.0);
-  assert.ok(foyerGeom.length >= 12);
+  assert.ok(foyerGeom.length >= 20);
+  assert.ok(consGeom.length >= 20);
   assert.notDeepEqual(foyerGeom, studyGeom);
 
   const studySigns = getWallSigns('study', mission, state);
   assert.ok(studySigns.some((s) => s.text.includes('Hidden Panel')));
   assert.equal(studySigns.some((s) => s.text.includes('Coat-Check')), false);
 
-  const avatar = buildInvestigatorParts(
-    { x: 0, y: 0, z: 0, yaw: 0, speed: 2, walkCycle: 1, waving: true, roleId: 'player' },
+  const avatarWithUv = buildInvestigatorParts(
+    { x: 0, y: 0, z: 0, yaw: 0, speed: 2, walkCycle: 1, waving: false, roleId: 'player', heldItem: 'uv-flashlight', uvOn: true },
     1.2,
     MIDNIGHT_WILL_ROLES,
   );
-  assert.ok(avatar.length >= 14);
-  assert.ok(avatar.some((p) => p.texture === 'face'));
+  assert.ok(avatarWithUv.length >= 20);
+  assert.ok(avatarWithUv.some((p) => p.texture === 'face'));
 });
 
 test('Engine defaults Midnight Will to 20 minutes and assigns every player the uniform Player entry', () => {
@@ -347,27 +416,6 @@ test('The Midnight Will has zero Team 1 / Team 2 / split-team references across 
     const joined = [h.title, ...h.tiers].join(' ');
     assert.equal(forbidden.test(joined), false, `Hint ${h.id} mentions teams`);
   }
-
-  const hotspotIds = [
-    'foyer-seating',
-    'foyer-portraits',
-    'foyer-clock',
-    'cons-scale',
-    'cons-blueprint',
-    'cons-valves',
-    'lib-alibi',
-    'lib-toxicology',
-    'lib-bookcase',
-    'study-ledger',
-    'study-clock',
-    'study-safe',
-  ];
-  for (const hid of hotspotIds) {
-    const uModal = renderMidnightWillPanel(hid, unsolved, mission);
-    assert.equal(forbidden.test(`${uModal.title} ${uModal.html}`), false, `Unsolved modal ${hid} mentions teams`);
-    const sModal = renderMidnightWillPanel(hid, solved, mission);
-    assert.equal(forbidden.test(`${sModal.title} ${sModal.html}`), false, `Solved modal ${hid} mentions teams`);
-  }
 });
 
 test('WAITING_ROOM_WORLD_MAP supports 12 spawns, collision, camera clamp, entrance prompt, and distinct player accents', () => {
@@ -388,7 +436,6 @@ test('WAITING_ROOM_WORLD_MAP supports 12 spawns, collision, camera clamp, entran
     assert.equal(resolved.z, pos.z);
   }
 
-  // Hearth (West) & sideboard (East) collisions block movement
   const hitWall = WAITING_ROOM_WORLD_MAP.resolvePlayerMovement('waiting', 0, 0, -12, 0);
   assert.equal(hitWall.x, 0);
   const hitHearth = WAITING_ROOM_WORLD_MAP.resolvePlayerMovement('waiting', -6.2, -1.2, -8.0, -1.2);

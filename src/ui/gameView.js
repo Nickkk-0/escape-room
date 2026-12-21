@@ -82,8 +82,13 @@ export function mountGameView(
         </div>
       </header>
 
-      <!-- Center-Bottom Interact Prompt -->
+      <!-- Center-Bottom Held Item Bar & Interact Prompt -->
       <div class="hud-interact-wrap">
+        <div class="hud-held-bar" id="hud-held-bar" hidden>
+          <span class="hud-held-label" id="hud-held-label">Hands Empty</span>
+          <button type="button" class="btn btn-sm" id="hud-uv-btn" hidden>[U] UV: OFF</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="hud-drop-btn" hidden>[G] Drop</button>
+        </div>
         <button type="button" class="btn btn-primary hud-interact-btn" id="hud-interact-prompt" hidden>
           [E] Inspect
         </button>
@@ -113,7 +118,7 @@ export function mountGameView(
       <!-- Bottom-Right Drawer Toggle + Controls Legend -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          WASD Move · Space Jump · Drag Look · Q/R Turn Cam · E Open · Tab ${escapeHtml(notebookLabel)}
+          WASD Move · Space Jump · Drag Look · E Use · U UV · G Drop · Tab ${escapeHtml(notebookLabel)}
         </div>
         <button type="button" class="btn btn-primary" id="btn-toggle-clues">
           ${escapeHtml(ui.drawerToggleLabel || 'Clue Cards & Notebook')}
@@ -198,10 +203,27 @@ export function mountGameView(
     session,
     roomPlugin,
     onInteract: (hotspotId) => {
+      if (roomPlugin.handleDirectInteract) {
+        const directPayload = roomPlugin.handleDirectInteract(hotspotId, session.roomState, session.mission, myId);
+        if (directPayload) {
+          onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: directPayload });
+          return;
+        }
+      }
       activeHotspotId = hotspotId;
       world.setModalOpen(true);
       audio.playClick();
       renderModal();
+    },
+    onToggleUv: () => {
+      if (roomPlugin.id === 'midnight-will') {
+        onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'TOGGLE_UV' } });
+      }
+    },
+    onDropItem: () => {
+      if (roomPlugin.id === 'midnight-will') {
+        onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM' } });
+      }
     },
     onStepLaunchPad: (padId) => {
       onDispatch({
@@ -244,6 +266,54 @@ export function mountGameView(
     if (podChip && latestSession.roomState?.launchBay?.windowStartedAt && !latestSession.roomState?.launchBay?.launched) {
       const remSec = Math.max(0, Math.ceil((20000 - (Date.now() - latestSession.roomState.launchBay.windowStartedAt)) / 1000));
       podChip.textContent = `${remSec}s left`;
+    }
+  }
+
+  function renderHeldBar() {
+    const bar = root.querySelector('#hud-held-bar');
+    const lbl = root.querySelector('#hud-held-label');
+    const uvBtn = root.querySelector('#hud-uv-btn');
+    const dropBtn = root.querySelector('#hud-drop-btn');
+    if (!bar || !lbl) return;
+    const rs = session.roomState;
+    if (!rs || roomPlugin.id !== 'midnight-will') {
+      bar.hidden = true;
+      return;
+    }
+    const heldId = rs.heldItems?.[myId] || null;
+    const uvFound = Boolean(rs.uvFlashlightFound);
+    const uvOn = Boolean(heldId === 'uv-flashlight' && rs.uvOnByPlayer?.[myId]);
+
+    if (!heldId && !uvFound) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const prettyNames = {
+      'uv-flashlight': 'UV Flashlight',
+      'pendulum-key': 'Pendulum Key & Weight',
+      'jar-foxglove': 'Foxglove Jar',
+      'jar-hemlock': 'Hemlock Jar',
+      'jar-belladonna': 'Belladonna Jar',
+      'library-key': 'Brass Library Key',
+      'vial-1': 'Unlabeled Vial #1',
+      'vial-2': 'Unlabeled Vial #2',
+      'vial-3': 'Unlabeled Vial #3',
+      'vial-4': 'Unlabeled Vial #4',
+      'book-gold': 'Gold Book',
+      'book-emerald': 'Emerald Book',
+      'fireplace-tongs': 'Brass Fireplace Tongs',
+      'audit-frag-2': 'Charred Fragment #2',
+      'signed-will': 'Signed Will & Exit Key',
+    };
+    lbl.textContent = heldId ? `Holding: ${prettyNames[heldId] || heldId}` : 'Hands Empty';
+    if (uvBtn) {
+      uvBtn.hidden = !uvFound;
+      uvBtn.textContent = uvOn ? '[U] UV: ON' : '[U] UV: OFF';
+      uvBtn.classList.toggle('btn-teal', uvOn);
+    }
+    if (dropBtn) {
+      dropBtn.hidden = !heldId;
     }
   }
 
@@ -291,6 +361,7 @@ export function mountGameView(
     if (hintsBtn) {
       hintsBtn.textContent = `Hints (${session.stats.hintsUsedCount})`;
     }
+    renderHeldBar();
     updateClock(session);
   }
 
@@ -648,6 +719,16 @@ export function mountGameView(
   });
   root.querySelector('#hud-interact-prompt')?.addEventListener('click', () => {
     world.triggerInteract();
+  });
+  root.querySelector('#hud-uv-btn')?.addEventListener('click', () => {
+    if (roomPlugin.id === 'midnight-will') {
+      onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'TOGGLE_UV' } });
+    }
+  });
+  root.querySelector('#hud-drop-btn')?.addEventListener('click', () => {
+    if (roomPlugin.id === 'midnight-will') {
+      onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM' } });
+    }
   });
   root.querySelector('#btn-wave-emote')?.addEventListener('click', () => {
     world.triggerWave();
