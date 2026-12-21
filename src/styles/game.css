@@ -177,7 +177,7 @@
   color: var(--crimson);
 }
 
-/* Center-Bottom Interact Button */
+/* Center-Bottom Held Item Bar & Interact Button */
 .hud-interact-wrap {
   position: absolute;
   left: 50%;
@@ -185,6 +185,33 @@
   transform: translateX(-50%);
   z-index: 12;
   pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-held-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 16, 23, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+.hud-held-bar[hidden] {
+  display: none;
+}
+
+.hud-held-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--amber);
 }
 
 .hud-interact-btn {

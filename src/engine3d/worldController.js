@@ -21,6 +21,8 @@ export class WorldController {
     worldMap,
     showMiniMap = true,
     onInteract,
+    onToggleUv,
+    onDropItem,
     onStepLaunchPad,
     onRoomChange,
     onSendPose,
@@ -42,6 +44,8 @@ export class WorldController {
     this.session = session;
 
     this.onInteract = onInteract || (() => {});
+    this.onToggleUv = onToggleUv || (() => {});
+    this.onDropItem = onDropItem || (() => {});
     this.onStepLaunchPad = onStepLaunchPad || (() => {});
     this.onRoomChange = onRoomChange || (() => {});
     this.onSendPose = onSendPose || (() => {});
@@ -255,6 +259,8 @@ export class WorldController {
       prev.targetYaw = pose.yaw;
       prev.speed = pose.speed || 0;
       prev.wavingUntil = pose.waving ? performance.now() + 1400 : prev.wavingUntil;
+      if (pose.heldItem !== undefined) prev.heldItem = pose.heldItem;
+      if (pose.uvOn !== undefined) prev.uvOn = Boolean(pose.uvOn);
       if (pose.roleId) prev.roleId = pose.roleId;
       if (pose.name) prev.name = pose.name;
       if (roomChanged) {
@@ -277,6 +283,8 @@ export class WorldController {
         walkCycle: 0,
         speed: pose.speed || 0,
         wavingUntil: pose.waving ? performance.now() + 1400 : 0,
+        heldItem: pose.heldItem || null,
+        uvOn: Boolean(pose.uvOn),
         roleId: pose.roleId || this.defaultRoleId,
         name: pose.name || 'Crew',
       });
@@ -307,6 +315,10 @@ export class WorldController {
         this.triggerInteract();
       } else if (code === 'KeyF') {
         this.triggerWave();
+      } else if (code === 'KeyU') {
+        this.onToggleUv();
+      } else if (code === 'KeyG') {
+        this.onDropItem();
       }
     };
 
@@ -373,10 +385,18 @@ export class WorldController {
     this.rafId = window.requestAnimationFrame(step);
   }
 
+  getPlayerHeldState(playerId) {
+    const rs = this.session?.roomState;
+    const heldItem = rs?.heldItems?.[playerId] || null;
+    const uvOn = Boolean(heldItem === 'uv-flashlight' && rs?.uvOnByPlayer?.[playerId]);
+    return { heldItem, uvOn };
+  }
+
   broadcastPose(force = false) {
     const now = performance.now();
     if (!force && now - this.lastPoseSentAt < 85) return;
     this.lastPoseSentAt = now;
+    const { heldItem, uvOn } = this.getPlayerHeldState(this.myId);
     this.onSendPose({
       id: this.myId,
       name: this.myName,
@@ -388,6 +408,8 @@ export class WorldController {
       yaw: Number(this.local.yaw.toFixed(2)),
       speed: Number(this.local.speed.toFixed(2)),
       waving: now < this.local.wavingUntil,
+      heldItem,
+      uvOn,
     });
   }
 
@@ -494,8 +516,13 @@ export class WorldController {
       this.local.x,
       this.local.z,
       this.session?.roomState,
+      this.myId,
     );
-    if (nearby?.id !== this.nearbyInteractable?.id) {
+    if (
+      nearby?.id !== this.nearbyInteractable?.id ||
+      nearby?.promptText !== this.nearbyInteractable?.promptText ||
+      nearby?.label !== this.nearbyInteractable?.label
+    ) {
       this.nearbyInteractable = nearby;
       this.updateInteractPromptDom(nearby);
     }
@@ -539,6 +566,7 @@ export class WorldController {
   }
 
   getVisibleCharacters(now) {
+    const myHeld = this.getPlayerHeldState(this.myId);
     const allCharacters = [
       {
         id: this.myId,
@@ -551,6 +579,8 @@ export class WorldController {
         walkCycle: this.local.walkCycle,
         speed: this.local.speed,
         waving: now < this.local.wavingUntil,
+        heldItem: myHeld.heldItem,
+        uvOn: myHeld.uvOn,
       },
     ];
 
@@ -561,6 +591,7 @@ export class WorldController {
       const rp = this.remotePoses.get(player.id);
       const effectiveRoom = isSingleRoom ? this.currentRoomId : rp?.roomId || player.sectorId || this.defaultRoomId;
       if (effectiveRoom !== this.currentRoomId) return;
+      const remoteHeld = this.getPlayerHeldState(player.id);
 
       if (rp && rp.roomId === this.currentRoomId) {
         allCharacters.push({
@@ -574,6 +605,8 @@ export class WorldController {
           walkCycle: rp.walkCycle,
           speed: rp.speed,
           waving: now < rp.wavingUntil,
+          heldItem: remoteHeld.heldItem || rp.heldItem || null,
+          uvOn: remoteHeld.uvOn || Boolean(rp.uvOn),
         });
       } else {
         // Render immediately at deterministic non-overlapping spawn slot before first pose packet arrives!
@@ -589,6 +622,8 @@ export class WorldController {
           walkCycle: 0,
           speed: 0,
           waving: false,
+          heldItem: remoteHeld.heldItem,
+          uvOn: remoteHeld.uvOn,
         });
       }
     });
@@ -615,15 +650,17 @@ export class WorldController {
     const view = mat4LookAt(camEye, camTarget);
     const viewProj = mat4Multiply(proj, view);
 
+    const theme = this.worldMap.theme || 'space';
+    const allCharacters = this.getVisibleCharacters(now);
+
     const stationItems = this.worldMap.buildGeometryList(
       this.currentRoomId,
       this.session?.roomState,
       this.session?.mission,
       timeSec,
+      allCharacters,
     );
 
-    const theme = this.worldMap.theme || 'space';
-    const allCharacters = this.getVisibleCharacters(now);
     const avatarPartsList = [];
     for (const ch of allCharacters) {
       if (theme === 'manor') {
@@ -651,7 +688,12 @@ export class WorldController {
     ctx.clearRect(0, 0, w, h);
 
     // 1. Floating Wall Signs for Current Room Only
-    const signs = this.worldMap.getWallSigns(this.currentRoomId, this.session?.mission, this.session?.roomState);
+    const signs = this.worldMap.getWallSigns(
+      this.currentRoomId,
+      this.session?.mission,
+      this.session?.roomState,
+      allCharacters,
+    );
     for (const s of signs) {
       const pt = projectToScreen([s.x, s.y, s.z], viewProj, w, h);
       if (!pt || pt.depth > 28) continue;

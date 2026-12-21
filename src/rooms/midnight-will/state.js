@@ -1,9 +1,17 @@
 /**
- * State Machine, Inventory Evidence Chain, Auto-Updating Case File Notebook,
- * and 12 Progressive 3-Tier Hints for "The Midnight Will".
+ * State Machine, Held 3D Item System, Moonlight Mirror Raycaster,
+ * Auto-Updating Case File Notebook, and 12 Progressive 3-Tier Hints for "The Midnight Will".
  */
 
-import { isRoomUnlocked, MANOR_ROOMS } from '../../engine3d/manorMap.js';
+import {
+  computeMoonlightBeam,
+  isRoomUnlocked,
+  MANOR_ROOMS,
+  MIRROR_DIR_LABELS,
+  MIRROR_NORMALS,
+} from '../../engine3d/manorMap.js';
+
+export { computeMoonlightBeam, MIRROR_DIR_LABELS, MIRROR_NORMALS };
 
 export const MIDNIGHT_WILL_SECTORS = MANOR_ROOMS.map((r) => ({
   id: r.id,
@@ -11,6 +19,24 @@ export const MIDNIGHT_WILL_SECTORS = MANOR_ROOMS.map((r) => ({
   title: r.name,
   act: r.index <= 2 ? 1 : r.index === 3 ? 2 : 3,
 }));
+
+export const HELD_ITEM_LABELS = {
+  'uv-flashlight': 'UV Flashlight',
+  'pendulum-key': 'Pendulum Key & Weight',
+  'jar-foxglove': 'Foxglove Poison Jar',
+  'jar-hemlock': 'Hemlock Poison Jar',
+  'jar-belladonna': 'Belladonna Poison Jar',
+  'library-key': 'Brass Library Key',
+  'vial-1': 'Unlabeled Vial #1',
+  'vial-2': 'Unlabeled Vial #2',
+  'vial-3': 'Unlabeled Vial #3',
+  'vial-4': 'Unlabeled Vial #4',
+  'book-gold': 'Gold Book (Vance Horology)',
+  'book-emerald': 'Emerald Book (Conservatory Ledger)',
+  'fireplace-tongs': 'Brass Fireplace Tongs',
+  'audit-frag-2': 'Charred Audit Fragment #2',
+  'signed-will': 'Signed Will & Exit Key',
+};
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
@@ -38,17 +64,26 @@ function normalizeCode(val) {
 }
 
 function wrapClockHour(h) {
-  const val = ((h - 1) % 12 + 12) % 12 + 1;
-  return val;
+  return ((h - 1) % 12 + 12) % 12 + 1;
 }
 
 function wrapClockMinute(m) {
-  const val = ((m % 60) + 60) % 60;
-  return val;
+  return ((m % 60) + 60) % 60;
 }
 
 export function createInitialMidnightWillState(mission = null) {
+  const mList = mission?.conservatory?.mirrors || [
+    { id: 'm1', initDir: 1 },
+    { id: 'm2', initDir: 4 },
+    { id: 'm3', initDir: 7 },
+  ];
+  const mirrors = {};
+  for (const m of mList) mirrors[m.id] = m.initDir;
+
   return {
+    heldItems: {},
+    uvOnByPlayer: {},
+    uvFlashlightFound: false,
     foyer: {
       seatingDials: [0, 0, 0],
       seatingSolved: false,
@@ -60,32 +95,45 @@ export function createInitialMidnightWillState(mission = null) {
       clockSolved: false,
     },
     conservatory: {
+      jarsWeighed: [],
       weighedJar: null,
       scaleDials: [0, 0, 0],
       scaleSolved: false,
-      redFilterOn: false,
-      blueprintDials: ['A', 'A', 'A', 'A'],
+      mirrors,
+      moonflowerBloomed: false,
       blueprintSolved: false,
       valves: { north: 1, east: 1, south: 1, west: 1 },
+      terrariumOpened: false,
+      libraryKeyPickedUp: false,
       valvesSolved: false,
     },
     library: {
+      discoveredSlips: [],
+      pawnPlacements: { clara: null, marcus: null, croft: null, evelyn: null },
       alibiDials: [0, 0, 0, 0],
       alibiSolved: false,
+      testedVials: [],
+      activeBurnerVial: null,
       inspectedVial: null,
       toxDials: ['A', 'A', 'A', 'A'],
       toxicologySolved: false,
+      shelvedBooks: ['crimson', 'navy'],
       pulledBooks: [],
       bookcaseSolved: false,
     },
     study: {
+      frag2Rescued: false,
+      ledgerAssembled: false,
       uvActive: false,
       ledgerDials: [0, 0, 0, 0],
       ledgerSolved: false,
       mantelHour: 12,
       mantelMinute: 0,
+      mantelClockSet: false,
+      sconcePulled: false,
       clockSolved: false,
       safeDigits: [1, 1, 1, 1],
+      safeDoorOpen: false,
       safeSolved: false,
     },
     inventory: [],
@@ -98,7 +146,7 @@ export function createInitialMidnightWillState(mission = null) {
         facts: [
           mission?.story ||
             'Lord Arthur Vance was found poisoned in his locked study at 11:30 PM. Vance Manor is locked for 20 minutes.',
-          'Prove 4 facts to open the Final Testament Safe: Killer, Poison, Motive, and Hiding Place.',
+          'Explore the 3D rooms, pick up physical tools & clues, and prove Killer, Poison, Motive, and Hiding Place.',
         ],
       },
     ],
@@ -109,11 +157,225 @@ export function canAccessSector(roomState, sectorId) {
   return isRoomUnlocked(roomState, sectorId);
 }
 
+function awardMoonflowerSolved(next, mission, actor) {
+  next.conservatory.moonflowerBloomed = true;
+  next.conservatory.blueprintSolved = true;
+  upsertById(next.inventory, { id: 'gardener-note', name: "Gardener's Note", room: 'Room 2B', note: 'Clears Lady Evelyn' });
+  upsertById(next.inventory, {
+    id: 'valve-right',
+    name: 'Valve Chart (Right)',
+    room: 'Room 2B',
+    note: mission.conservatory.valveChartRight,
+  });
+  upsertById(next.notebook, {
+    id: 'cons-b',
+    roomId: 'conservatory',
+    roomLabel: 'Room 2B · Conservatory',
+    title: 'Moonflower Bloomed — Lockbox Opened',
+    facts: [
+      'Bounced the 3D moonlight beam onto the Moonflower bud to pop open the Gardener’s Lockbox.',
+      mission.conservatory.gardenerNote,
+      `Valve Chart Right Half: ${mission.conservatory.valveChartRight}`,
+    ],
+  });
+  return {
+    roomState: next,
+    sound: 'success',
+    sectorId: 'conservatory',
+    logs: [`${actor} bounced moonlight onto the Moonflower! It bloomed open — Gardener's Note & Valve Chart Right (S=4, W=2) found!`],
+    toast: { tone: 'teal', text: "Moonflower bloomed! Gardener's Note & Valve Chart Right (S=4, W=2) recovered." },
+  };
+}
+
+function awardAlibiSolved(next, mission, actor) {
+  next.library.alibiSolved = true;
+  next.library.alibiDials = mission.library.alibiCode.split('').map(Number);
+  next.library.pawnPlacements = { ...mission.library.pawnTargets };
+  upsertById(next.inventory, {
+    id: 'book-part-1',
+    name: 'Book Sequence Part 1',
+    room: 'Room 3A',
+    note: mission.library.bookPart1,
+  });
+  upsertById(next.inventory, {
+    id: 'coroner-slip',
+    name: "Coroner's Slip",
+    room: 'Room 3A',
+    note: mission.library.coronerNote,
+  });
+  upsertById(next.inventory, {
+    id: 'butler-log',
+    name: "Butler's Log (11:15 PM)",
+    room: 'Room 3A',
+    note: 'Shadow left Study at 11:15',
+  });
+  upsertById(next.notebook, {
+    id: 'lib-a',
+    roomId: 'library',
+    roomLabel: 'Room 3A · Library',
+    title: 'Manor Map Solved — Apothecary Cabinet Opened',
+    facts: [
+      'Placed all 4 suspect pawns: Clara → Kitchen, Marcus → Terrace, Dr. Croft → Study, Evelyn → Conservatory.',
+      'Dr. Croft lied about the Library! A shadow left the Study at 11:15 PM.',
+      `Coroner's Slip: "${mission.library.coronerNote}"`,
+      `Book Sequence Part 1: ${mission.library.bookPart1}`,
+    ],
+  });
+  return {
+    roomState: next,
+    sound: 'success',
+    sectorId: 'library',
+    logs: [`${actor} matched all 4 suspect pawns on the Manor Map! Apothecary Cabinet opened: Book Part 1, Coroner’s Slip & Butler’s Log.`],
+    toast: { tone: 'teal', text: 'Apothecary Cabinet unlocked! Book Part 1, Coroner’s Slip & Butler’s Log saved.' },
+  };
+}
+
+function awardToxicologySolved(next, mission, actor) {
+  next.library.toxicologySolved = true;
+  next.library.toxDials = mission.library.toxicologyCode.split('');
+  upsertById(next.inventory, {
+    id: 'book-part-2',
+    name: 'Book Sequence Part 2',
+    room: 'Room 3B',
+    note: mission.library.bookPart2,
+  });
+  upsertById(next.notebook, {
+    id: 'lib-b',
+    roomId: 'library',
+    roomLabel: 'Room 3B · Library',
+    title: 'Desk Drawer Opened (Foxglove / DIGI)',
+    facts: [
+      'Vial #4 stayed crystal clear & odorless on the Spirit Burner — matching the Coroner’s Slip!',
+      'Poison confirmed: Foxglove / Digitalis.',
+      `Book Sequence Part 2: ${mission.library.bookPart2}`,
+    ],
+  });
+  return {
+    roomState: next,
+    sound: 'success',
+    sectorId: 'library',
+    logs: [`${actor} identified Vial #4 (Foxglove / DIGI) and unlocked the Desk Drawer! Found Book Part 2.`],
+    toast: { tone: 'teal', text: 'Desk Drawer opened! Foxglove confirmed & Book Part 2 (3. Navy, 4. Emerald) saved.' },
+  };
+}
+
+function checkTerrariumValves(next, mission, actor) {
+  const v = next.conservatory.valves;
+  const t = mission.conservatory.valveTarget;
+  if (v.north === t.north && v.east === t.east && v.south === t.south && v.west === t.west) {
+    next.conservatory.terrariumOpened = true;
+    upsertById(next.notebook, {
+      id: 'cons-terrarium-open',
+      roomId: 'conservatory',
+      roomLabel: 'Room 2C · Conservatory',
+      title: 'Terrarium Dome Opened (N=3, E=1, S=4, W=2)',
+      facts: [
+        'All 4 compass valves pressurized! The central Glass Terrarium opened and dropped the brass Library Key.',
+        'Pick up the Library Key and carry it to the North Door to unlock Room 3.',
+      ],
+    });
+    return {
+      roomState: next,
+      sound: 'success',
+      sectorId: 'conservatory',
+      logs: [`${actor} set the 4 compass valves (N=3, E=1, S=4, W=2)! The Glass Terrarium opened and dropped the brass Library Key!`],
+      toast: { tone: 'teal', text: 'Terrarium opened! Pick up the dropped brass Library Key and carry it to the North Door.' },
+    };
+  }
+  return null;
+}
+
 export function reduceMidnightWillAction(roomState, action, mission, context = {}) {
   const next = structuredClone(roomState);
+  const playerId = context?.playerId || 'p1';
   const actor = context?.playerName || 'A player';
 
+  if (!next.heldItems) next.heldItems = {};
+  if (!next.uvOnByPlayer) next.uvOnByPlayer = {};
+
   switch (action.type) {
+    // =====================================================
+    // SHARED 3D HELD ITEMS & UV FLASHLIGHT
+    // =====================================================
+    case 'PICKUP_ITEM': {
+      const itemId = String(action.itemId || '');
+      if (!HELD_ITEM_LABELS[itemId]) return { roomState };
+
+      if (itemId === 'uv-flashlight') {
+        next.uvFlashlightFound = true;
+        next.heldItems[playerId] = 'uv-flashlight';
+        next.uvOnByPlayer[playerId] = true;
+        upsertById(next.inventory, {
+          id: 'uv-flashlight',
+          name: 'UV Flashlight',
+          room: 'Room 1',
+          note: 'Press [U] to shine violet light on portraits & ledgers',
+        });
+        upsertById(next.notebook, {
+          id: 'uv-found',
+          roomId: 'foyer',
+          roomLabel: 'Room 1 · Foyer',
+          title: 'Found UV Flashlight',
+          facts: [
+            'Equipped the loose UV Flashlight! Press [U] to toggle the live 3D violet beam.',
+            'Shine it on the 4 East Wall Portraits in Room 1, and keep it for Lord Vance’s Study in Room 4.',
+          ],
+        });
+        return {
+          roomState: next,
+          sound: 'success',
+          sectorId: 'foyer',
+          logs: [`${actor} picked up the UV Flashlight! Press [U] to toggle the violet beam.`],
+          toast: { tone: 'teal', text: 'UV Flashlight equipped & ON! Shine it on the 4 East Wall Portraits.' },
+        };
+      }
+
+      next.heldItems[playerId] = itemId;
+      next.uvOnByPlayer[playerId] = false;
+      return {
+        roomState: next,
+        sound: 'click',
+        toast: { tone: 'amber', text: `Picked up ${HELD_ITEM_LABELS[itemId]}.` },
+      };
+    }
+
+    case 'DROP_ITEM': {
+      const cur = next.heldItems[playerId];
+      if (!cur) return { roomState };
+      next.heldItems[playerId] = null;
+      next.uvOnByPlayer[playerId] = false;
+      return {
+        roomState: next,
+        sound: 'click',
+        toast: { tone: 'amber', text: `Put down ${HELD_ITEM_LABELS[cur] || cur}.` },
+      };
+    }
+
+    case 'TOGGLE_UV': {
+      if (!next.uvFlashlightFound) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Find the loose UV Flashlight in Room 1 (The Grand Foyer) first!' },
+        };
+      }
+      if (next.heldItems[playerId] !== 'uv-flashlight') {
+        next.heldItems[playerId] = 'uv-flashlight';
+        next.uvOnByPlayer[playerId] = true;
+      } else {
+        next.uvOnByPlayer[playerId] = !next.uvOnByPlayer[playerId];
+      }
+      const isOn = next.uvOnByPlayer[playerId];
+      if (isOn && next.study?.ledgerAssembled) {
+        next.study.uvActive = true;
+      }
+      return {
+        roomState: next,
+        sound: 'click',
+        toast: { tone: 'teal', text: isOn ? 'UV Flashlight beam ON.' : 'UV Flashlight beam OFF.' },
+      };
+    }
+
     // =====================================================
     // ROOM 1: THE GRAND FOYER
     // =====================================================
@@ -133,15 +395,19 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       if (entered === mission.foyer.seatingCode) {
         next.foyer.seatingSolved = true;
         next.foyer.seatingDials = mission.foyer.seatingCode.split('').map(Number);
-        upsertById(next.inventory, { id: 'uv-flashlight', name: 'UV Flashlight', room: 'Room 1A', note: 'Keep for Room 4' });
-        upsertById(next.inventory, { id: 'hour-clue', name: 'Hour Clue: 11', room: 'Room 1A', note: mission.foyer.hourClue });
+        upsertById(next.inventory, {
+          id: 'hour-clue',
+          name: 'Hour Clue: 11',
+          room: 'Room 1A',
+          note: mission.foyer.hourClue,
+        });
         upsertById(next.notebook, {
           id: 'foyer-a',
           roomId: 'foyer',
           roomLabel: 'Room 1A · Foyer',
           title: 'Coat-Check Box Opened (372)',
           facts: [
-            'Recovered: UV Flashlight (save for Room 4).',
+            'Matched Guestbook roles to West Coat Rack tags: Physician (#3), Partner (#7), Niece (#2).',
             `Hour Clue: "${mission.foyer.hourClue}"`,
           ],
         });
@@ -149,15 +415,15 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           roomState: next,
           sound: 'success',
           sectorId: 'foyer',
-          logs: [`${actor} unlocked the Coat-Check Box (372)! Found UV Flashlight + Hour Clue (11).`],
-          toast: { tone: 'teal', text: 'Coat-Check Box opened! UV Flashlight & Hour Clue (11) recovered.' },
+          logs: [`${actor} unlocked the Coat-Check Box (372)! Found Hour Clue (11).`],
+          toast: { tone: 'teal', text: 'Coat-Check Box opened! Hour Clue (11) recovered.' },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Padlock did not open. Match Physician – Partner – Niece seat numbers!' },
+        toast: { tone: 'crimson', text: 'Padlock did not open. Match Physician – Partner – Niece coat-check tags!' },
       };
     }
 
@@ -177,15 +443,28 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       if (entered === mission.foyer.cryptexCode) {
         next.foyer.portraitsSolved = true;
         next.foyer.cryptexDials = mission.foyer.cryptexCode.split('');
-        upsertById(next.inventory, { id: 'pendulum-key', name: 'Pendulum Key', room: 'Room 1B', note: 'Unlocks Grandfather Clock door' });
-        upsertById(next.inventory, { id: 'minute-clue', name: 'Minute Clue: 30', room: 'Room 1B', note: mission.foyer.minuteClue });
+        next.heldItems[playerId] = 'pendulum-key';
+        next.uvOnByPlayer[playerId] = false;
+        upsertById(next.inventory, {
+          id: 'pendulum-key',
+          name: 'Pendulum Key & Weight',
+          room: 'Room 1B',
+          note: 'Carry to the Grandfather Clock to start the pendulum',
+        });
+        upsertById(next.inventory, {
+          id: 'minute-clue',
+          name: 'Minute Clue: 30',
+          room: 'Room 1B',
+          note: mission.foyer.minuteClue,
+        });
         upsertById(next.notebook, {
           id: 'foyer-b',
           roomId: 'foyer',
           roomLabel: 'Room 1B · Foyer',
           title: 'Parlor Cryptex Opened (TIME)',
           facts: [
-            'Recovered: Pendulum Key (unlocks Grandfather Clock).',
+            'UV light on the 4 East Wall Portraits revealed I=T, II=I, III=M, IV=E.',
+            'Recovered: Pendulum Key & Clock Weight (carry to Grandfather Clock).',
             `Minute Clue: "${mission.foyer.minuteClue}"`,
           ],
         });
@@ -193,15 +472,15 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           roomState: next,
           sound: 'success',
           sectorId: 'foyer',
-          logs: [`${actor} solved the Parlor Cryptex (TIME)! Found Pendulum Key + Minute Clue (30).`],
-          toast: { tone: 'teal', text: 'Cryptex unlocked! Pendulum Key & Minute Clue (30) recovered.' },
+          logs: [`${actor} solved the Parlor Cryptex (TIME)! Picked up Pendulum Key & Weight + Minute Clue (30).`],
+          toast: { tone: 'teal', text: 'Cryptex unlocked! Carrying Pendulum Key & Weight + Minute Clue (30).' },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Cryptex jammed. Order the underlined portrait letters I → II → III → IV!' },
+        toast: { tone: 'crimson', text: 'Cryptex jammed. Shine the UV Flashlight on the 4 East Wall Portraits (I → IV)!' },
       };
     }
 
@@ -211,15 +490,19 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
         return {
           roomState: next,
           sound: 'error',
-          toast: { tone: 'crimson', text: 'Need the Pendulum Key from the Parlor Cryptex (Suspect Portraits)!' },
+          toast: { tone: 'crimson', text: 'Need the Pendulum Key & Weight from the Parlor Cryptex (1B)!' },
         };
       }
       next.foyer.pendulumUnlocked = true;
+      if (next.heldItems[playerId] === 'pendulum-key') {
+        next.heldItems[playerId] = null;
+      }
       return {
         roomState: next,
-        sound: 'click',
+        sound: 'success',
         sectorId: 'foyer',
-        toast: { tone: 'teal', text: 'Pendulum door unlocked! Now set the hands to the time of death.' },
+        logs: [`${actor} inserted the Pendulum Key & Weight — the brass pendulum starts swinging!`],
+        toast: { tone: 'teal', text: 'Pendulum swinging! Now set the clock hands and pull the chime latch.' },
       };
     }
 
@@ -240,10 +523,11 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           return {
             roomState: next,
             sound: 'error',
-            toast: { tone: 'crimson', text: 'Unlock the pendulum door with the Pendulum Key from Puzzle 1B first!' },
+            toast: { tone: 'crimson', text: 'Insert the Pendulum Key & Weight from Puzzle 1B first!' },
           };
         }
         next.foyer.pendulumUnlocked = true;
+        if (next.heldItems[playerId] === 'pendulum-key') next.heldItems[playerId] = null;
       }
       const { hour, minute } = mission.foyer.clockTarget;
       if (next.foyer.clockHour === hour && next.foyer.clockMinute === minute) {
@@ -252,17 +536,15 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           id: 'foyer-complete',
           roomId: 'foyer',
           roomLabel: 'Room 1 · Foyer',
-          title: 'Grandfather Clock Set (11:30)',
-          facts: [
-            'Combined Hour (11) + Minute (30) unlocked the latch to Room 2: The Glass Conservatory.',
-          ],
+          title: 'Grandfather Clock Chimed (11:30)',
+          facts: ['Combined Hour (11) + Minute (30) chimed the clock and opened the North mahogany double doors to Room 2!'],
         });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'foyer',
           solvedSubsystem: 'The Grand Foyer',
-          logs: ['The Grandfather Clock chimes 11:30! The door to Room 2: The Glass Conservatory is OPEN!'],
+          logs: ['The Grandfather Clock chimes 11:30! The North doors to Room 2: The Glass Conservatory slide OPEN!'],
           toast: { tone: 'teal', text: 'Room 1 cleared! Walk through the North Door to the Glass Conservatory.' },
         };
       }
@@ -270,7 +552,7 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'The latch holds fast. Combine the Hour Clue (1A) and Minute Clue (1B)!' },
+        toast: { tone: 'crimson', text: 'The chime latch holds fast. Combine the Hour Clue (1A) and Minute Clue (1B)!' },
       };
     }
 
@@ -279,9 +561,22 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
     // =====================================================
     case 'CONS_WEIGH_JAR': {
       const jarId = String(action.jarId || '');
-      if (!mission.conservatory.jars.some((j) => j.id === jarId)) return { roomState };
+      const jar = mission.conservatory.jars.find((j) => j.id === jarId);
+      if (!jar) return { roomState };
       next.conservatory.weighedJar = jarId;
-      return { roomState: next, sound: 'click' };
+      if (!next.conservatory.jarsWeighed.includes(jarId)) {
+        next.conservatory.jarsWeighed.push(jarId);
+      }
+      if (next.heldItems[playerId] === jar.itemId) {
+        next.heldItems[playerId] = null;
+      }
+      return {
+        roomState: next,
+        sound: 'click',
+        sectorId: 'conservatory',
+        logs: [`${actor} weighed the ${jar.name} Jar on the Brass Balance Scale: ${jar.actual}g.`],
+        toast: { tone: 'amber', text: `${jar.name} Jar weighs ${jar.actual}g! Compare with the Inventory Clipboard.` },
+      };
     }
 
     case 'CONS_SCALE_STEP': {
@@ -300,15 +595,25 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       if (entered === mission.conservatory.scaleCode) {
         next.conservatory.scaleSolved = true;
         next.conservatory.scaleDials = mission.conservatory.scaleCode.split('').map(Number);
-        upsertById(next.inventory, { id: 'valve-left', name: 'Valve Chart (Left)', room: 'Room 2A', note: mission.conservatory.valveChartLeft });
-        upsertById(next.inventory, { id: 'audit-frag-1', name: 'Torn Audit Fragment #1', room: 'Room 2A', note: mission.study.fragment1 });
+        upsertById(next.inventory, {
+          id: 'valve-left',
+          name: 'Valve Chart (Left)',
+          room: 'Room 2A',
+          note: mission.conservatory.valveChartLeft,
+        });
+        upsertById(next.inventory, {
+          id: 'audit-frag-1',
+          name: 'Torn Audit Fragment #1',
+          room: 'Room 2A',
+          note: mission.study.fragment1,
+        });
         upsertById(next.notebook, {
           id: 'cons-a',
           roomId: 'conservatory',
           roomLabel: 'Room 2A · Conservatory',
-          title: 'Tool Box Opened (485)',
+          title: 'Greenhouse Tool Box Opened (485)',
           facts: [
-            'Foxglove is missing 4g (150−146), Hemlock 8g (200−192), Belladonna 5g (110−105).',
+            'Foxglove missing 4g (150−146), Hemlock 8g (200−192), Belladonna 5g (110−105).',
             `Valve Chart Left Half: ${mission.conservatory.valveChartLeft}`,
             `Recovered Torn Audit Fragment #1 (carry to Room 4): "${mission.study.fragment1}"`,
           ],
@@ -325,155 +630,197 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wrong code! Subtract Actual weight from Expected weight for each jar.' },
+        toast: { tone: 'crimson', text: 'Wrong code! Subtract Actual scale weight from Expected clipboard weight.' },
       };
     }
 
-    case 'CONS_TOGGLE_RED_FILTER': {
-      next.conservatory.redFilterOn = !next.conservatory.redFilterOn;
-      return { roomState: next, sound: 'click' };
-    }
-
-    case 'CONS_BLUEPRINT_STEP': {
+    case 'CONS_MIRROR_ROTATE': {
       if (next.conservatory.blueprintSolved) return { roomState };
-      const idx = Number(action.index);
-      const delta = Number(action.delta || 0);
-      if (idx < 0 || idx > 3) return { roomState };
-      next.conservatory.blueprintDials[idx] = stepLetter(next.conservatory.blueprintDials[idx], delta);
-      return { roomState: next, sound: 'click' };
-    }
-
-    case 'CONS_BLUEPRINT_SUBMIT': {
-      if (next.conservatory.blueprintSolved) return { roomState };
-      const entered =
-        action.code !== undefined ? normalizeCode(action.code) : next.conservatory.blueprintDials.join('');
-      if (entered === mission.conservatory.blueprintCode) {
-        next.conservatory.blueprintSolved = true;
-        next.conservatory.blueprintDials = mission.conservatory.blueprintCode.split('');
-        upsertById(next.inventory, { id: 'gardener-note', name: "Gardener's Note", room: 'Room 2B', note: 'Clears Lady Evelyn' });
-        upsertById(next.inventory, { id: 'valve-right', name: 'Valve Chart (Right)', room: 'Room 2B', note: mission.conservatory.valveChartRight });
-        upsertById(next.notebook, {
-          id: 'cons-b',
-          roomId: 'conservatory',
-          roomLabel: 'Room 2B · Conservatory',
-          title: "Gardener's Lockbox Opened (LEAF)",
-          facts: [
-            mission.conservatory.gardenerNote,
-            `Valve Chart Right Half: ${mission.conservatory.valveChartRight}`,
-          ],
-        });
-        return {
-          roomState: next,
-          sound: 'success',
-          sectorId: 'conservatory',
-          logs: [`${actor} unlocked Gardener's Lockbox (LEAF)! Lady Evelyn cleared + Valve Chart Right (S=4, W=2).`],
-          toast: { tone: 'teal', text: "Lockbox opened! Gardener's Note & Valve Chart Right recovered." },
-        };
+      const mirrorId = String(action.mirrorId || '');
+      if (next.conservatory.mirrors[mirrorId] === undefined) return { roomState };
+      const delta = Number(action.delta || 1);
+      next.conservatory.mirrors[mirrorId] = (((next.conservatory.mirrors[mirrorId] + delta) % 8) + 8) % 8;
+      const beam = computeMoonlightBeam(next.conservatory.mirrors, mission);
+      if (beam.hitMoonflower) {
+        return awardMoonflowerSolved(next, mission, actor);
       }
+      const dirLbl = MIRROR_DIR_LABELS[next.conservatory.mirrors[mirrorId]];
       return {
         roomState: next,
-        sound: 'error',
-        wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Lockbox stayed shut. Use the red cellophane viewer to read the blue letters!' },
+        sound: 'click',
+        toast: { tone: 'amber', text: `Rotated mirror to face ${dirLbl} (${next.conservatory.mirrors[mirrorId] * 45}°).` },
       };
     }
 
     case 'CONS_VALVE_STEP': {
-      if (next.conservatory.valvesSolved) return { roomState };
+      if (next.conservatory.terrariumOpened || next.conservatory.valvesSolved) return { roomState };
       const dir = String(action.dir || '');
       if (!['north', 'east', 'south', 'west'].includes(dir)) return { roomState };
-      next.conservatory.valves[dir] = stepDigit(next.conservatory.valves[dir], Number(action.delta || 0), 1, 5);
-      return { roomState: next, sound: 'click' };
+      next.conservatory.valves[dir] = stepDigit(next.conservatory.valves[dir], Number(action.delta || 1), 1, 5);
+      const openedRes = checkTerrariumValves(next, mission, actor);
+      if (openedRes) return openedRes;
+      return {
+        roomState: next,
+        sound: 'click',
+        toast: { tone: 'amber', text: `${dir.toUpperCase()} Valve pressure set to ${next.conservatory.valves[dir]}.` },
+      };
     }
 
     case 'CONS_VALVE_SUBMIT': {
-      if (next.conservatory.valvesSolved) return { roomState };
-      const v = next.conservatory.valves;
-      const t = mission.conservatory.valveTarget;
-      if (v.north === t.north && v.east === t.east && v.south === t.south && v.west === t.west) {
-        next.conservatory.valvesSolved = true;
-        upsertById(next.inventory, { id: 'library-key', name: 'Library Key', room: 'Room 2C', note: 'Opens Room 3' });
-        upsertById(next.notebook, {
-          id: 'cons-complete',
-          roomId: 'conservatory',
-          roomLabel: 'Room 2 · Conservatory',
-          title: 'Terrarium Opened (3 – 1 – 4 – 2)',
-          facts: [
-            'Combined compass valves (North 3, East 1, South 4, West 2) dropped the Library Key.',
-            'Room 3: The Library & Apothecary is now unlocked.',
-          ],
-        });
-        return {
-          roomState: next,
-          sound: 'success',
-          sectorId: 'conservatory',
-          solvedSubsystem: 'The Glass Conservatory',
-          logs: ['The brass Library Key drops from the Terrarium! Room 3: The Library & Apothecary is OPEN!'],
-          toast: { tone: 'teal', text: 'Library Key dropped! Walk through the North Door to Room 3.' },
-        };
-      }
+      if (next.conservatory.terrariumOpened || next.conservatory.valvesSolved) return { roomState };
+      const openedRes = checkTerrariumValves(next, mission, actor);
+      if (openedRes) return openedRes;
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Water pressure mismatch! Combine North/East (2A) & South/West (2B).' },
+        toast: { tone: 'crimson', text: 'Pressure mismatch! Combine North/East (2A) & South/West (2B).' },
+      };
+    }
+
+    case 'CONS_PICKUP_LIBRARY_KEY': {
+      if (!next.conservatory.terrariumOpened) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Set all 4 compass valves first to open the Glass Terrarium!' },
+        };
+      }
+      next.conservatory.libraryKeyPickedUp = true;
+      next.heldItems[playerId] = 'library-key';
+      next.uvOnByPlayer[playerId] = false;
+      upsertById(next.inventory, { id: 'library-key', name: 'Brass Library Key', room: 'Room 2C', note: 'Carry to North Door' });
+      return {
+        roomState: next,
+        sound: 'success',
+        sectorId: 'conservatory',
+        logs: [`${actor} picked up the brass Library Key from the Terrarium!`],
+        toast: { tone: 'teal', text: 'Picked up Library Key! Carry it to the North Door to unlock Room 3.' },
+      };
+    }
+
+    case 'CONS_UNLOCK_LIBRARY_DOOR': {
+      if (next.conservatory.valvesSolved) return { roomState };
+      if (!next.conservatory.terrariumOpened || !next.conservatory.libraryKeyPickedUp) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Pick up the brass Library Key from the open Terrarium first!' },
+        };
+      }
+      next.conservatory.valvesSolved = true;
+      if (next.heldItems[playerId] === 'library-key') {
+        next.heldItems[playerId] = null;
+      }
+      upsertById(next.notebook, {
+        id: 'cons-complete',
+        roomId: 'conservatory',
+        roomLabel: 'Room 2 · Conservatory',
+        title: 'Library Door Unlocked',
+        facts: ['Unlocked the North Door with the brass Library Key. Room 3: The Library & Apothecary is now OPEN!'],
+      });
+      return {
+        roomState: next,
+        sound: 'success',
+        sectorId: 'conservatory',
+        solvedSubsystem: 'The Glass Conservatory',
+        logs: [`${actor} unlocked the North Door with the Library Key! Room 3: The Library & Apothecary is OPEN!`],
+        toast: { tone: 'teal', text: 'Room 2 cleared! Enter Room 3: The Library & Apothecary.' },
       };
     }
 
     // =====================================================
     // ROOM 3: THE LIBRARY & APOTHECARY
     // =====================================================
-    case 'LIB_ALIBI_STEP': {
+    case 'LIB_READ_SLIP': {
+      const slipId = String(action.slipId || '');
+      const slip = mission.library.witnessSlips.find((s) => s.id === slipId);
+      if (!slip) return { roomState };
+      if (!next.library.discoveredSlips.includes(slipId)) {
+        next.library.discoveredSlips.push(slipId);
+        upsertById(next.notebook, {
+          id: `lib-${slipId}`,
+          roomId: 'library',
+          roomLabel: `Room 3A · ${slip.spot}`,
+          title: `Witness Slip (${next.library.discoveredSlips.length}/4)`,
+          facts: [slip.text],
+        });
+      }
+      return {
+        roomState: next,
+        sound: 'click',
+        toast: { tone: slip.status === 'Contradiction' ? 'crimson' : 'teal', text: slip.text },
+      };
+    }
+
+    case 'LIB_PLACE_PAWN': {
       if (next.library.alibiSolved) return { roomState };
-      const idx = Number(action.index);
-      const delta = Number(action.delta || 0);
-      if (idx < 0 || idx > 3) return { roomState };
-      next.library.alibiDials[idx] = stepDigit(next.library.alibiDials[idx], delta, 0, 9);
+      const suspectId = String(action.suspectId || '');
+      const targetRoom = String(action.roomId || '');
+      if (!['clara', 'marcus', 'croft', 'evelyn'].includes(suspectId)) return { roomState };
+      if (!['study', 'terrace', 'kitchen', 'conservatory'].includes(targetRoom)) return { roomState };
+      next.library.pawnPlacements[suspectId] = targetRoom;
+
+      const targets = mission.library.pawnTargets;
+      const allCorrect = Object.keys(targets).every((k) => next.library.pawnPlacements[k] === targets[k]);
+      if (allCorrect) {
+        return awardAlibiSolved(next, mission, actor);
+      }
       return { roomState: next, sound: 'click' };
     }
 
     case 'LIB_ALIBI_SUBMIT': {
       if (next.library.alibiSolved) return { roomState };
-      const entered =
-        action.code !== undefined ? normalizeCode(action.code) : next.library.alibiDials.join('');
-      if (entered === mission.library.alibiCode) {
-        next.library.alibiSolved = true;
-        next.library.alibiDials = mission.library.alibiCode.split('').map(Number);
-        upsertById(next.inventory, { id: 'book-part-1', name: 'Book Sequence Part 1', room: 'Room 3A', note: mission.library.bookPart1 });
-        upsertById(next.inventory, { id: 'coroner-slip', name: "Coroner's Slip", room: 'Room 3A', note: mission.library.coronerNote });
-        upsertById(next.inventory, { id: 'butler-log', name: "Butler's Log (11:15 PM)", room: 'Room 3A', note: 'Shadow left Study at 11:15' });
-        upsertById(next.notebook, {
-          id: 'lib-a',
-          roomId: 'library',
-          roomLabel: 'Room 3A · Library',
-          title: 'Apothecary Cabinet Opened (6209)',
-          facts: [
-            'Dr. Croft lied about the Library! A shadow left the Study (0) at 11:15 PM.',
-            `Coroner's Slip: "${mission.library.coronerNote}"`,
-            `Book Sequence Part 1: ${mission.library.bookPart1}`,
-          ],
-        });
-        return {
-          roomState: next,
-          sound: 'success',
-          sectorId: 'library',
-          logs: [`${actor} opened the Apothecary Cabinet (6209)! Found Book Sequence Part 1 & Coroner’s Slip.`],
-          toast: { tone: 'teal', text: 'Apothecary Cabinet unlocked! Book Part 1 & Coroner’s Slip saved.' },
-        };
+      const targets = mission.library.pawnTargets;
+      const pawnsOk = Object.keys(targets).every((k) => next.library.pawnPlacements[k] === targets[k]);
+      const codeOk = action.code !== undefined && normalizeCode(action.code) === mission.library.alibiCode;
+      if (pawnsOk || codeOk) {
+        return awardAlibiSolved(next, mission, actor);
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wrong code! Use Housekeeper – Partner – Physician – Niece room numbers.' },
+        toast: { tone: 'crimson', text: 'Suspect pawns don’t match the 11:15 PM witness slips! Check all 4 slips around the Library.' },
       };
     }
 
-    case 'LIB_INSPECT_VIAL': {
+    case 'LIB_TEST_VIAL': {
       const vialId = String(action.vialId || '');
-      if (!mission.library.vials.some((v) => v.id === vialId)) return { roomState };
-      next.library.inspectedVial = vialId;
-      return { roomState: next, sound: 'click' };
+      const vial = mission.library.vials.find((v) => v.id === vialId || v.itemId === vialId);
+      if (!vial) return { roomState };
+      next.library.activeBurnerVial = vial.id;
+      next.library.inspectedVial = vial.id;
+      if (!next.library.testedVials.includes(vial.id)) {
+        next.library.testedVials.push(vial.id);
+      }
+      return {
+        roomState: next,
+        sound: 'click',
+        sectorId: 'library',
+        logs: [`${actor} tested ${vial.label} on the Spirit Burner: ${vial.appearance}.`],
+        toast: {
+          tone: vial.isPoison ? 'teal' : 'amber',
+          text: `${vial.label}: ${vial.reaction}`,
+        },
+      };
+    }
+
+    case 'LIB_SLOT_VIAL': {
+      if (next.library.toxicologySolved) return { roomState };
+      const vialId = String(action.vialId || '');
+      const vial = mission.library.vials.find((v) => v.id === vialId || v.itemId === vialId);
+      if (!vial) return { roomState };
+      if (vial.isPoison) {
+        if (next.heldItems[playerId] === vial.itemId) next.heldItems[playerId] = null;
+        return awardToxicologySolved(next, mission, actor);
+      }
+      return {
+        roomState: next,
+        sound: 'error',
+        wrongAttempt: true,
+        toast: { tone: 'crimson', text: `${vial.label} didn’t match! Test vials on the Spirit Burner to find the clear, odorless poison.` },
+      };
     }
 
     case 'LIB_TOX_STEP': {
@@ -490,32 +837,33 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       const entered =
         action.code !== undefined ? normalizeCode(action.code) : next.library.toxDials.join('');
       if (entered === mission.library.toxicologyCode) {
-        next.library.toxicologySolved = true;
-        next.library.toxDials = mission.library.toxicologyCode.split('');
-        upsertById(next.inventory, { id: 'book-part-2', name: 'Book Sequence Part 2', room: 'Room 3B', note: mission.library.bookPart2 });
-        upsertById(next.notebook, {
-          id: 'lib-b',
-          roomId: 'library',
-          roomLabel: 'Room 3B · Library',
-          title: 'Desk Drawer Opened (DIGI)',
-          facts: [
-            'Poison confirmed: Foxglove / Digitalis (clear, odorless, mimicked cardiac arrest).',
-            `Book Sequence Part 2: ${mission.library.bookPart2}`,
-          ],
-        });
-        return {
-          roomState: next,
-          sound: 'success',
-          sectorId: 'library',
-          logs: [`${actor} unlocked the Desk Drawer (DIGI)! Poison confirmed: Foxglove. Found Book Part 2.`],
-          toast: { tone: 'teal', text: 'Desk Drawer opened! Foxglove confirmed & Book Part 2 saved.' },
-        };
+        return awardToxicologySolved(next, mission, actor);
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Drawer stayed locked. Match the Coroner’s description to a vial base code!' },
+        toast: { tone: 'crimson', text: 'Drawer stayed locked. Test the 4 unlabeled vials on the Spirit Burner!' },
+      };
+    }
+
+    case 'LIB_SHELVE_BOOK': {
+      if (next.library.bookcaseSolved) return { roomState };
+      const bookId = String(action.bookId || '');
+      const book = mission.library.books.find((b) => b.id === bookId || b.itemId === bookId);
+      if (!book) return { roomState };
+      if (!next.library.shelvedBooks.includes(book.id)) {
+        next.library.shelvedBooks.push(book.id);
+      }
+      if (next.heldItems[playerId] === book.itemId) {
+        next.heldItems[playerId] = null;
+      }
+      return {
+        roomState: next,
+        sound: 'success',
+        sectorId: 'library',
+        logs: [`${actor} shelved the missing ${book.label} Book (${book.title}) into the Secret Bookcase!`],
+        toast: { tone: 'teal', text: `Shelved ${book.label} Book! (${next.library.shelvedBooks.length}/4 switch-books in place)` },
       };
     }
 
@@ -523,13 +871,61 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       if (next.library.bookcaseSolved) return { roomState };
       const bid = String(action.bookId || '');
       if (!mission.library.books.some((b) => b.id === bid)) return { roomState };
-      const existing = next.library.pulledBooks.indexOf(bid);
-      if (existing !== -1) {
-        next.library.pulledBooks = next.library.pulledBooks.slice(0, existing);
-      } else if (next.library.pulledBooks.length < 4) {
-        next.library.pulledBooks.push(bid);
+      if (!next.library.shelvedBooks.includes(bid)) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'That book is missing from the shelf! Find it in the Library and shelve it first.' },
+        };
       }
-      return { roomState: next, sound: 'click' };
+      if (next.library.shelvedBooks.length < 4) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: `Shelve all 4 colored switch-books first (${next.library.shelvedBooks.length}/4 in place).` },
+        };
+      }
+      if (next.library.pulledBooks.includes(bid)) {
+        return { roomState };
+      }
+      next.library.pulledBooks.push(bid);
+      if (next.library.pulledBooks.length === 4) {
+        const target = mission.library.bookSequence;
+        const ok = next.library.pulledBooks.every((id, i) => id === target[i]);
+        if (ok) {
+          next.library.bookcaseSolved = true;
+          upsertById(next.notebook, {
+            id: 'lib-complete',
+            roomId: 'library',
+            roomLabel: 'Room 3 · Library',
+            title: 'Secret Bookcase Revolved',
+            facts: [
+              'Shelved the missing Gold & Emerald books and pulled Crimson → Gold → Navy → Emerald.',
+              "Hidden passage to Room 4: Lord Vance's Study is now OPEN!",
+            ],
+          });
+          return {
+            roomState: next,
+            sound: 'success',
+            sectorId: 'library',
+            solvedSubsystem: 'The Library & Apothecary',
+            logs: ["The Secret Bookcase revolves open! Enter Room 4: Lord Vance's Study through the North Passage!"],
+            toast: { tone: 'teal', text: "Secret Bookcase open! Enter Lord Vance's Study." },
+          };
+        }
+        next.library.pulledBooks = [];
+        return {
+          roomState: next,
+          sound: 'error',
+          wrongAttempt: true,
+          toast: { tone: 'crimson', text: 'CLUNK! Wrong order — all 4 books snapped back! Combine Part 1 + Part 2.' },
+        };
+      }
+      return {
+        roomState: next,
+        sound: 'click',
+        toast: { tone: 'amber', text: `Pulled ${bid.toUpperCase()} book (${next.library.pulledBooks.length}/4).` },
+      };
     }
 
     case 'LIB_BOOK_RESET': {
@@ -538,53 +934,68 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       return { roomState: next, sound: 'click' };
     }
 
-    case 'LIB_BOOK_SUBMIT': {
-      if (next.library.bookcaseSolved) return { roomState };
-      const seq = next.library.pulledBooks;
-      const target = mission.library.bookSequence;
-      const ok = seq.length === 4 && seq.every((id, i) => id === target[i]);
-      if (ok) {
-        next.library.bookcaseSolved = true;
-        upsertById(next.notebook, {
-          id: 'lib-complete',
-          roomId: 'library',
-          roomLabel: 'Room 3 · Library',
-          title: 'Secret Bookcase Revolved',
-          facts: [
-            'Pulled Crimson → Gold → Navy → Emerald.',
-            "Hidden passage to Room 4: Lord Vance's Study is now OPEN!",
-          ],
-        });
-        return {
-          roomState: next,
-          sound: 'success',
-          sectorId: 'library',
-          solvedSubsystem: 'The Library & Apothecary',
-          logs: ["The bookcase swings open! Enter Room 4: Lord Vance's Study through the North Passage!"],
-          toast: { tone: 'teal', text: "Secret Bookcase open! Enter Lord Vance's Study." },
-        };
-      }
-      next.library.pulledBooks = [];
-      return {
-        roomState: next,
-        sound: 'error',
-        wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Books snapped back! Combine Part 1 (Crimson, Gold) + Part 2 (Navy, Emerald).' },
-      };
-    }
-
     // =====================================================
     // ROOM 4: LORD VANCE'S STUDY
     // =====================================================
-    case 'STUDY_TOGGLE_UV': {
-      if (!next.foyer.seatingSolved) {
+    case 'STUDY_RESCUE_FRAG2': {
+      if (next.study.frag2Rescued) return { roomState };
+      if (next.heldItems[playerId] !== 'fireplace-tongs') {
         return {
           roomState: next,
           sound: 'error',
-          toast: { tone: 'crimson', text: 'You need the UV Flashlight from Room 1A’s Coat-Check Box!' },
+          toast: { tone: 'crimson', text: 'Too hot! Pick up the Brass Fireplace Tongs beside the hearth first.' },
+        };
+      }
+      next.study.frag2Rescued = true;
+      next.heldItems[playerId] = 'audit-frag-2';
+      upsertById(next.inventory, {
+        id: 'audit-frag-2',
+        name: 'Charred Audit Fragment #2',
+        room: 'Room 4A',
+        note: 'Carry to Lord Vance’s Study Desk to reassemble the ledger',
+      });
+      return {
+        roomState: next,
+        sound: 'success',
+        sectorId: 'study',
+        logs: [`${actor} used the Brass Fireplace Tongs to rescue Torn Audit Fragment #2 from the embers!`],
+        toast: { tone: 'teal', text: 'Rescued Audit Fragment #2! Carry it to Lord Vance’s Study Desk.' },
+      };
+    }
+
+    case 'STUDY_ASSEMBLE_LEDGER': {
+      if (next.study.ledgerAssembled) return { roomState };
+      if (!next.study.frag2Rescued) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Rescue Torn Audit Fragment #2 from the West Stone Fireplace using the Tongs first!' },
+        };
+      }
+      next.study.ledgerAssembled = true;
+      if (next.heldItems[playerId] === 'audit-frag-2') {
+        next.heldItems[playerId] = null;
+      }
+      return {
+        roomState: next,
+        sound: 'success',
+        sectorId: 'study',
+        logs: [`${actor} laid Fragment #2 beside Fragment #1 on the Study Desk! Shine the UV Flashlight [U] across it!`],
+        toast: { tone: 'teal', text: 'Ledger reassembled! Press [U] to shine your UV Flashlight across the desk.' },
+      };
+    }
+
+    case 'STUDY_TOGGLE_UV': {
+      if (!next.uvFlashlightFound) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'You need the UV Flashlight from Room 1 (The Grand Foyer)!' },
         };
       }
       next.study.uvActive = !next.study.uvActive;
+      next.heldItems[playerId] = 'uv-flashlight';
+      next.uvOnByPlayer[playerId] = next.study.uvActive;
       return { roomState: next, sound: 'click' };
     }
 
@@ -604,13 +1015,23 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       if (entered === mission.study.ledgerCode) {
         next.study.ledgerSolved = true;
         next.study.ledgerDials = mission.study.ledgerCode.split('').map(Number);
-        upsertById(next.inventory, { id: 'empty-vial', name: 'Empty Foxglove Vial (J.C.)', room: 'Room 4A', note: 'Proves Dr. Croft & Mantel Clock' });
-        upsertById(next.inventory, { id: 'clock-tag', name: 'Clock Tag: 5 min FAST', room: 'Room 4A', note: mission.study.clockTag });
+        upsertById(next.inventory, {
+          id: 'empty-vial',
+          name: 'Empty Foxglove Vial (J.C.)',
+          room: 'Room 4A',
+          note: 'Proves Dr. Croft & Mantel Clock',
+        });
+        upsertById(next.inventory, {
+          id: 'clock-tag',
+          name: 'Clock Tag: 5 min FAST',
+          room: 'Room 4A',
+          note: mission.study.clockTag,
+        });
         upsertById(next.notebook, {
           id: 'study-a',
           roomId: 'study',
           roomLabel: 'Room 4A · Study',
-          title: 'Mantel Clock Box Opened (8841)',
+          title: 'Mantel Box Opened (8841)',
           facts: [
             'Motive proven: $250,000 Embezzlement from the Vance Foundation (Cayman #8841).',
             'Recovered Empty Foxglove Vial engraved "J.C." — confirms Killer (Dr. Croft) & Hiding Place (Mantel Clock).',
@@ -621,7 +1042,7 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           roomState: next,
           sound: 'success',
           sectorId: 'study',
-          logs: [`${actor} opened the Mantel Clock Box (8841)! Found Empty Foxglove Vial (J.C.) & Clock Tag ("Runs 5 min FAST").`],
+          logs: [`${actor} opened the Mantel Box (8841)! Found Empty Foxglove Vial (J.C.) & Clock Tag ("Runs 5 min FAST").`],
           toast: { tone: 'teal', text: 'Mantel Box opened! Vial (J.C.) & Clock Tag ("5 min FAST") found.' },
         };
       }
@@ -629,12 +1050,12 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Wrong number! Shine the UV Flashlight and check Fragment #2’s account #.' },
+        toast: { tone: 'crimson', text: 'Wrong account #! Reassemble the ledger and shine the UV Flashlight [U] across it.' },
       };
     }
 
     case 'STUDY_CLOCK_ADJUST': {
-      if (next.study.clockSolved) return { roomState };
+      if (next.study.mantelClockSet || next.study.clockSolved) return { roomState };
       if (action.field === 'hour') {
         next.study.mantelHour = wrapClockHour(next.study.mantelHour + Number(action.delta || 0));
       } else if (action.field === 'minute') {
@@ -644,26 +1065,26 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
     }
 
     case 'STUDY_CLOCK_SUBMIT': {
-      if (next.study.clockSolved) return { roomState };
+      if (next.study.mantelClockSet || next.study.clockSolved) return { roomState };
       const { hour, minute } = mission.study.mantelTarget;
       if (next.study.mantelHour === hour && next.study.mantelMinute === minute) {
-        next.study.clockSolved = true;
+        next.study.mantelClockSet = true;
         upsertById(next.notebook, {
-          id: 'study-b',
+          id: 'study-b-clock',
           roomId: 'study',
           roomLabel: 'Room 4B · Study',
-          title: 'Hidden Safe Revealed (11:20)',
+          title: 'Fast Mantel Clock Set (11:20)',
           facts: [
-            '11:15 PM (accurate hallway time) + 5 min FAST = 11:20.',
-            'The wall panel popped open, revealing the Final Testament Safe & Decoder Card!',
+            '11:15 PM (Butler’s Log) + 5 min FAST = 11:20.',
+            'A brass catch clicked loose on the North Wall Sconce! Pull the sconce down like a lever.',
           ],
         });
         return {
           roomState: next,
           sound: 'success',
           sectorId: 'study',
-          logs: ['The wall panel slides away! The Final Testament Safe & Decoder Card are now revealed!'],
-          toast: { tone: 'teal', text: 'Hidden panel opened! Head to the Final Testament Safe!' },
+          logs: [`${actor} set the Fast Mantel Clock to 11:20! A brass catch clicked loose on the North Wall Sconce!`],
+          toast: { tone: 'teal', text: '11:20 set! Walk to the glowing North Wall Sconce and pull it down!' },
         };
       }
       return {
@@ -674,8 +1095,35 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       };
     }
 
+    case 'STUDY_PULL_SCONCE': {
+      if (next.study.clockSolved) return { roomState };
+      if (!next.study.mantelClockSet) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'The sconce is locked stiff! Set the Fast Mantel Clock (4B) first.' },
+        };
+      }
+      next.study.sconcePulled = true;
+      next.study.clockSolved = true;
+      upsertById(next.notebook, {
+        id: 'study-b',
+        roomId: 'study',
+        roomLabel: 'Room 4B · Study',
+        title: 'Secret Wall Sconce Pulled — Safe Revealed!',
+        facts: ['Pulled down the hidden wall sconce lever! The mahogany panel slid away, spotlighting the Final Testament Safe.'],
+      });
+      return {
+        roomState: next,
+        sound: 'success',
+        sectorId: 'study',
+        logs: [`${actor} pulled the hidden Wall Sconce lever! The mahogany panel slides open to reveal the Final Testament Safe!`],
+        toast: { tone: 'teal', text: 'Secret panel opened! Head to the Final Testament Safe!' },
+      };
+    }
+
     case 'STUDY_SAFE_SET': {
-      if (next.study.safeSolved) return { roomState };
+      if (next.study.safeDoorOpen || next.study.safeSolved) return { roomState };
       const col = Number(action.colIndex);
       const digit = Number(action.digit);
       if (col < 0 || col > 3 || digit < 1 || digit > 4) return { roomState };
@@ -684,47 +1132,72 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
     }
 
     case 'STUDY_SAFE_SUBMIT': {
-      if (next.study.safeSolved) return { roomState };
+      if (next.study.safeDoorOpen || next.study.safeSolved) return { roomState };
       if (!next.study.clockSolved) {
         return {
           roomState: next,
           sound: 'error',
-          toast: { tone: 'crimson', text: 'Set the Study Mantel Clock (Puzzle 4B) to reveal the Final Testament Safe first!' },
+          toast: { tone: 'crimson', text: 'Set the Fast Mantel Clock (11:20) and pull the Wall Sconce lever first!' },
         };
       }
       const entered =
         action.code !== undefined ? normalizeCode(action.code) : next.study.safeDigits.join('');
       if (entered === mission.study.safeCode) {
-        next.study.safeSolved = true;
+        next.study.safeDoorOpen = true;
         next.study.safeDigits = mission.study.safeCode.split('').map(Number);
-        upsertById(next.inventory, { id: 'signed-will', name: 'Signed Will & Exit Key', room: 'Room 4C', note: 'Case Closed!' });
-        upsertById(next.notebook, {
-          id: 'case-closed',
-          roomId: 'study',
-          roomLabel: 'Case Closed',
-          title: 'Final Testament Safe Unlocked (2314)',
-          facts: [
-            `Killer: ${mission.objective.killer} (2)`,
-            `Poison: ${mission.objective.poison} (3)`,
-            `Motive: ${mission.objective.motive} (1)`,
-            `Hiding Place: ${mission.objective.hidingPlace} (4)`,
-          ],
-        });
         return {
           roomState: next,
-          sound: 'launch',
+          sound: 'success',
           sectorId: 'study',
-          solvedSubsystem: "Lord Vance's Study",
-          victory: true,
-          logs: ['CASE CLOSED! You recovered the Signed Will & Exit Key and escaped Vance Manor!'],
-          toast: { tone: 'teal', text: 'Final Testament Safe unlocked! Signed Will recovered — ESCAPE!' },
+          logs: [`${actor} spun the heavy brass safe wheel (2314)! The steel door swings open — grab the Signed Will inside!`],
+          toast: { tone: 'teal', text: 'Safe door swung open! Close this panel and grab the glowing Signed Will in 3D!' },
         };
       }
       return {
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Safe stays bolted! Recheck Killer, Poison, Motive, and Hiding Place.' },
+        toast: { tone: 'crimson', text: 'Safe bolts held fast! Recheck Killer, Poison, Motive, and Hiding Place.' },
+      };
+    }
+
+    case 'STUDY_GRAB_WILL': {
+      if (next.study.safeSolved) return { roomState };
+      if (!next.study.safeDoorOpen) {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'crimson', text: 'Unlock the Final Testament Safe (2314) first!' },
+        };
+      }
+      next.study.safeSolved = true;
+      next.heldItems[playerId] = 'signed-will';
+      upsertById(next.inventory, {
+        id: 'signed-will',
+        name: 'Signed Will & Exit Key',
+        room: 'Room 4C',
+        note: 'Case Closed!',
+      });
+      upsertById(next.notebook, {
+        id: 'case-closed',
+        roomId: 'study',
+        roomLabel: 'Case Closed',
+        title: 'Signed Will Recovered (2314)',
+        facts: [
+          `Killer: ${mission.objective.killer} (2)`,
+          `Poison: ${mission.objective.poison} (3)`,
+          `Motive: ${mission.objective.motive} (1)`,
+          `Hiding Place: ${mission.objective.hidingPlace} (4)`,
+        ],
+      });
+      return {
+        roomState: next,
+        sound: 'launch',
+        sectorId: 'study',
+        solvedSubsystem: "Lord Vance's Study",
+        victory: true,
+        logs: [`${actor} grabbed Lord Vance’s Signed Will & Exit Key! CASE CLOSED — YOU ESCAPED VANCE MANOR!`],
+        toast: { tone: 'teal', text: 'Signed Will recovered — CASE CLOSED!' },
       };
     }
 
@@ -742,21 +1215,21 @@ export function getMidnightWillHints(_mission, roomState) {
       title: '1A — Coat-Check Box & Guestbook',
       solved: Boolean(roomState?.foyer?.seatingSolved),
       tiers: [
-        'Check the seat number for each title listed on the plaque.',
-        'Order them Physician, then Partner, then Niece (Seats 3, 7, 2).',
-        'Enter 372 to open the Coat-Check Box.',
+        'Inspect the Guestbook Lectern (South-West) for roles, then check the Victorian Coat Rack (West wall) for numbered coat tags.',
+        'Order them by the brass plaque: Physician (#3), Partner (#7), Niece (#2).',
+        'Enter 372 on the Coat-Check Box to recover the Hour Clue (11).',
       ],
     },
     {
       id: 'foyer-portraits',
       roomId: 'foyer',
       roomTitle: 'Room 1 · The Grand Foyer',
-      title: '1B — Suspect Portraits & Cryptex',
+      title: '1B — UV Portraits & Parlor Cryptex',
       solved: Boolean(roomState?.foyer?.portraitsSolved),
       tiers: [
-        'Look at the Roman numeral (I–IV) on each portrait frame and its underlined letter.',
-        'Sort by numeral: I = T (Marcus), II = I (Evelyn), III = M (Croft), IV = E (Clara).',
-        'Spell TIME on the Parlor Cryptex.',
+        'Pick up the loose UV Flashlight on the South-East table, press [U] to turn it on, and shine it on the 4 East Wall Portraits.',
+        'Order the glowing violet Roman numerals: I = T (Marcus), II = I (Evelyn), III = M (Croft), IV = E (Clara).',
+        'Enter TIME on the Parlor Cryptex to get the Pendulum Key & Minute Clue (30).',
       ],
     },
     {
@@ -766,117 +1239,117 @@ export function getMidnightWillHints(_mission, roomState) {
       title: '1C — Grandfather Clock',
       solved: Boolean(roomState?.foyer?.clockSolved),
       tiers: [
-        'Unlock the pendulum door using the Pendulum Key from Puzzle 1B first.',
+        'Carry the Pendulum Key & Weight from 1B to the Grandfather Clock and insert it so the pendulum starts swinging.',
         'Combine the Hour Clue (11) from 1A with the Minute Clue (30) from 1B.',
-        'Set the clock hands to 11:30 and press Set Clock.',
+        'Set the clock hands to 11:30 and pull the chime latch to open the North Doors.',
       ],
     },
     {
       id: 'cons-scale',
       roomId: 'conservatory',
       roomTitle: 'Room 2 · The Glass Conservatory',
-      title: '2A — Missing Grams Scale',
+      title: '2A — Scattered Poison Jars & Scale',
       solved: Boolean(roomState?.conservatory?.scaleSolved),
       tiers: [
-        'Click each jar to weigh it on the digital scale, then compare against Expected weights.',
-        'Subtract Actual from Expected: Foxglove (150−146), Hemlock (200−192), Belladonna (110−105).',
-        'Enter 485 to unlock the Greenhouse Tool Box.',
+        'Find the 3 glowing poison jars scattered around the Conservatory and carry each one to the Brass Balance Scale.',
+        'Compare scale weights against the Botanical Inventory Clipboard: Foxglove (150−146=4), Hemlock (200−192=8), Belladonna (110−105=5).',
+        'Enter 485 on the Greenhouse Tool Box to get Valve Chart Left & Audit Fragment #1.',
       ],
     },
     {
       id: 'cons-blueprint',
       roomId: 'conservatory',
       roomTitle: 'Room 2 · The Glass Conservatory',
-      title: '2B — Red-Filter Blueprint',
+      title: '2B — Moonlight Mirror Redirect',
       solved: Boolean(roomState?.conservatory?.blueprintSolved),
       tiers: [
-        'Toggle or drag the red cellophane viewer over the scrambled blueprint.',
-        'The red filter hides red noise lines, exposing four bold blue letters.',
-        'Enter LEAF to unlock the Gardener’s Lockbox.',
+        'Walk up to the 3 standing brass mirrors in the East Conservatory and press [E] to rotate them in 45° clicks.',
+        'Bounce the moonlight beam: Mirror #1 faces NW (North), Mirror #2 faces SW (West), Mirror #3 faces NE (North).',
+        'When the moonlight beam strikes the Moonflower bud, it blooms open and unlocks the Gardener’s Lockbox.',
       ],
     },
     {
       id: 'cons-valves',
       roomId: 'conservatory',
       roomTitle: 'Room 2 · The Glass Conservatory',
-      title: '2C — 4-Valve Terrarium',
+      title: '2C — 4 Compass Valves & Library Key',
       solved: Boolean(roomState?.conservatory?.valvesSolved),
       tiers: [
-        'Combine the left chart half (North, East from 2A) with the right chart half (South, West from 2B).',
-        'Set North to 3, East to 1, South to 4, and West to 2.',
-        'Enter 3 – 1 – 4 – 2 to drop the Library Key.',
+        'Spin the 4 brass wheel valves mounted at the North, East, South, and West sides of the Terrarium.',
+        'Set North=3, East=1 (from 2A) and South=4, West=2 (from 2B) to open the Glass Terrarium.',
+        'Pick up the dropped brass Library Key from the Terrarium and carry it to the North Door.',
       ],
     },
     {
       id: 'lib-alibi',
       roomId: 'library',
       roomTitle: 'Room 3 · The Library & Apothecary',
-      title: '3A — Quick Alibi Board',
+      title: '3A — Witness Slips & Manor Map Pawns',
       solved: Boolean(roomState?.library?.alibiSolved),
       tiers: [
-        'Match each witness slip to the room numbers on the Manor Floor Plan.',
-        'Plaque order is Housekeeper (Kitchen=6), Partner (Terrace=2), Physician (Study=0!), Niece (Conservatory=9).',
-        'Enter 6209 to unlock the Apothecary Cabinet.',
+        'Read the 4 Witness Alibi Slips tucked around the Library (Corkboard, Lectern, Bookshelf Nook, East Side Table).',
+        'At the 3D Manor Map table, place each suspect pawn on their true 11:15 PM location.',
+        'Place Clara → Kitchen, Marcus → Terrace, Dr. Croft → Study, Evelyn → Conservatory.',
       ],
     },
     {
       id: 'lib-toxicology',
       roomId: 'library',
       roomTitle: 'Room 3 · The Library & Apothecary',
-      title: '3B — 4-Vial Toxicology Check',
+      title: '3B — Spirit Burner Toxicology Lab',
       solved: Boolean(roomState?.library?.toxicologySolved),
       tiers: [
-        'Look for the vial that is "Clear & Odorless" to match the Coroner’s Slip.',
-        'Click Vial #4 (Foxglove / Digitalis) to inspect the engraved code underneath.',
-        'Enter DIGI to unlock the Desk Drawer.',
+        'Pick up each of the 4 unlabeled vials on the Apothecary shelf and test them at the 3D Spirit Burner.',
+        'Match the Coroner’s Slip ("Clear & Odorless"): Vial #1 burns blue, #2 smokes white, #3 turns amber, #4 stays crystal clear!',
+        'Slot Vial #4 (Foxglove / DIGI) into the Desk Drawer receptacle to unlock Book Part 2.',
       ],
     },
     {
       id: 'lib-bookcase',
       roomId: 'library',
       roomTitle: 'Room 3 · The Library & Apothecary',
-      title: '3C — Secret Bookcase',
+      title: '3C — Missing Books & Secret Bookcase',
       solved: Boolean(roomState?.library?.bookcaseSolved),
       tiers: [
-        'Combine Book Sequence Part 1 (from 3A) with Part 2 (from 3B).',
-        'Part 1 gives 1. Crimson, 2. Gold. Part 2 gives 3. Navy, 4. Emerald.',
-        'Pull Crimson → Gold → Navy → Emerald and engage the latch.',
+        'Find the 2 missing colored books (Gold on SW table, Emerald on SE stool) and shelve them into the North Bookcase.',
+        'Combine Part 1 (1. Crimson, 2. Gold) and Part 2 (3. Navy, 4. Emerald).',
+        'Pull the 4 switch-books in order: Crimson → Gold → Navy → Emerald.',
       ],
     },
     {
       id: 'study-ledger',
       roomId: 'study',
       roomTitle: "Room 4 · Lord Vance's Study",
-      title: '4A — Two-Piece Embezzlement Ledger',
+      title: '4A — Fireplace Tongs & UV Ledger Callback',
       solved: Boolean(roomState?.study?.ledgerSolved),
       tiers: [
-        'Shine the UV Flashlight brought from Room 1A onto the torn audit fragments.',
-        'UV reveals "Mantel Box = Account #". Check Cayman Account # on Fragment #2.',
-        'Enter 8841 to unlock the Mantel Clock Box.',
+        'Pick up the Brass Fireplace Tongs beside the West hearth, rescue Fragment #2 from the fire, and place it on the Study Desk.',
+        'Press [U] to shine your UV Flashlight from Room 1 across the assembled ledger on the desk.',
+        'UV ink reveals "Mantel Box = Account #8841". Enter 8841 on the Mantel Box.',
       ],
     },
     {
       id: 'study-clock',
       roomId: 'study',
       roomTitle: "Room 4 · Lord Vance's Study",
-      title: '4B — Fast Mantel Clock',
+      title: '4B — Fast Mantel Clock & Wall Sconce',
       solved: Boolean(roomState?.study?.clockSolved),
       tiers: [
-        'Recall the Butler’s Log: the killer left the Study at 11:15 PM (accurate hallway time).',
-        'The Clock Tag says the Study Mantel Clock runs 5 minutes FAST (add 5 minutes).',
-        'Set the clock hands to 11:20 to reveal the Final Testament Safe.',
+        'Combine Butler’s Log (11:15 PM) + Clock Tag (Runs 5 min FAST) → set the Mantel Clock to 11:20.',
+        'Setting 11:20 releases a brass catch on the North Wall Sconce beside the concealed panel.',
+        'Walk to the glowing North Wall Sconce and press [E] to pull it down like a lever.',
       ],
     },
     {
       id: 'study-safe',
       roomId: 'study',
       roomTitle: "Room 4 · Lord Vance's Study",
-      title: '4C — Final Testament Safe',
+      title: '4C — Final Testament Safe & Signed Will',
       solved: Boolean(roomState?.study?.safeSolved),
       tiers: [
-        'Answer Killer, Poison, Motive, and Hiding Place using the 1–4 Decoder Card.',
-        'Dr. Croft (2), Foxglove (3), Embezzlement (1), Mantel Clock (4).',
-        'Enter 2314 to unlock the Final Testament Safe and escape!',
+        'Set the 4 brass Verdict Tumblers: Killer, Poison, Motive, Hiding Place.',
+        'Set 2 (Dr. Croft) · 3 (Foxglove) · 1 (Embezzlement) · 4 (Mantel Clock) and spin the safe wheel.',
+        'Walk up to the open safe and physically grab the glowing Signed Will to escape!',
       ],
     },
   ];

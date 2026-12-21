@@ -139,7 +139,81 @@ export const midnightWillRoom = {
   reduceAction: reduceMidnightWillAction,
   shouldTick: () => false,
   getIntroMessage() {
-    return '11:30 PM Lockdown Active! Inspect the Coat-Check Box and the Suspect Portraits, then set the Grandfather Clock to unlock the next room.';
+    return '11:30 PM Lockdown Active! Search the Grand Foyer for the loose UV Flashlight, inspect the Coat Rack & Guestbook, shine UV on the 4 East Wall Portraits, and set the Grandfather Clock!';
+  },
+  handleDirectInteract(hotspotId, roomState, _mission, playerId) {
+    const held = roomState?.heldItems?.[playerId] || null;
+
+    // Room 1 direct 3D actions
+    if (hotspotId === 'foyer-uv-pickup') {
+      return { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' };
+    }
+    if (hotspotId === 'foyer-clock' && held === 'pendulum-key' && !roomState?.foyer?.pendulumUnlocked) {
+      return { type: 'FOYER_UNLOCK_PENDULUM' };
+    }
+
+    // Room 2 direct 3D actions
+    if (hotspotId === 'cons-jar-foxglove') return { type: 'PICKUP_ITEM', itemId: 'jar-foxglove' };
+    if (hotspotId === 'cons-jar-hemlock') return { type: 'PICKUP_ITEM', itemId: 'jar-hemlock' };
+    if (hotspotId === 'cons-jar-belladonna') return { type: 'PICKUP_ITEM', itemId: 'jar-belladonna' };
+    if (hotspotId === 'cons-scale' && held && held.startsWith('jar-')) {
+      return { type: 'CONS_WEIGH_JAR', jarId: held.replace('jar-', '') };
+    }
+    if (hotspotId === 'cons-mirror-m1') return { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm1', delta: 1 };
+    if (hotspotId === 'cons-mirror-m2') return { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm2', delta: 1 };
+    if (hotspotId === 'cons-mirror-m3') return { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm3', delta: 1 };
+    if (hotspotId === 'cons-valve-north') return { type: 'CONS_VALVE_STEP', dir: 'north', delta: 1 };
+    if (hotspotId === 'cons-valve-east') return { type: 'CONS_VALVE_STEP', dir: 'east', delta: 1 };
+    if (hotspotId === 'cons-valve-south') return { type: 'CONS_VALVE_STEP', dir: 'south', delta: 1 };
+    if (hotspotId === 'cons-valve-west') return { type: 'CONS_VALVE_STEP', dir: 'west', delta: 1 };
+    if (hotspotId === 'cons-library-key') return { type: 'CONS_PICKUP_LIBRARY_KEY' };
+    if (hotspotId === 'cons-north-door') return { type: 'CONS_UNLOCK_LIBRARY_DOOR' };
+
+    // Room 3 direct 3D actions
+    if (hotspotId === 'lib-slip-1') return { type: 'LIB_READ_SLIP', slipId: 'slip-1' };
+    if (hotspotId === 'lib-slip-2') return { type: 'LIB_READ_SLIP', slipId: 'slip-2' };
+    if (hotspotId === 'lib-slip-3') return { type: 'LIB_READ_SLIP', slipId: 'slip-3' };
+    if (hotspotId === 'lib-slip-4') return { type: 'LIB_READ_SLIP', slipId: 'slip-4' };
+    if (hotspotId === 'lib-vial-1') return { type: 'PICKUP_ITEM', itemId: 'vial-1' };
+    if (hotspotId === 'lib-vial-2') return { type: 'PICKUP_ITEM', itemId: 'vial-2' };
+    if (hotspotId === 'lib-vial-3') return { type: 'PICKUP_ITEM', itemId: 'vial-3' };
+    if (hotspotId === 'lib-vial-4') return { type: 'PICKUP_ITEM', itemId: 'vial-4' };
+    if (hotspotId === 'lib-burner' && held && held.startsWith('vial-')) {
+      return { type: 'LIB_TEST_VIAL', vialId: held };
+    }
+    if (hotspotId === 'lib-toxicology' && held && held.startsWith('vial-') && !roomState?.library?.toxicologySolved) {
+      return { type: 'LIB_SLOT_VIAL', vialId: held };
+    }
+    if (hotspotId === 'lib-book-pickup-gold') return { type: 'PICKUP_ITEM', itemId: 'book-gold' };
+    if (hotspotId === 'lib-book-pickup-emerald') return { type: 'PICKUP_ITEM', itemId: 'book-emerald' };
+    if (hotspotId === 'lib-bookcase' && (held === 'book-gold' || held === 'book-emerald')) {
+      return { type: 'LIB_SHELVE_BOOK', bookId: held };
+    }
+    if (hotspotId === 'lib-switch-crimson') return { type: 'LIB_BOOK_PULL', bookId: 'crimson' };
+    if (hotspotId === 'lib-switch-gold') {
+      if (held === 'book-gold' && !roomState?.library?.shelvedBooks?.includes('gold')) {
+        return { type: 'LIB_SHELVE_BOOK', bookId: 'gold' };
+      }
+      return { type: 'LIB_BOOK_PULL', bookId: 'gold' };
+    }
+    if (hotspotId === 'lib-switch-navy') return { type: 'LIB_BOOK_PULL', bookId: 'navy' };
+    if (hotspotId === 'lib-switch-emerald') {
+      if (held === 'book-emerald' && !roomState?.library?.shelvedBooks?.includes('emerald')) {
+        return { type: 'LIB_SHELVE_BOOK', bookId: 'emerald' };
+      }
+      return { type: 'LIB_BOOK_PULL', bookId: 'emerald' };
+    }
+
+    // Room 4 direct 3D actions
+    if (hotspotId === 'study-tongs') return { type: 'PICKUP_ITEM', itemId: 'fireplace-tongs' };
+    if (hotspotId === 'study-fireplace') return { type: 'STUDY_RESCUE_FRAG2' };
+    if (hotspotId === 'study-ledger' && held === 'audit-frag-2' && !roomState?.study?.ledgerAssembled) {
+      return { type: 'STUDY_ASSEMBLE_LEDGER' };
+    }
+    if (hotspotId === 'study-sconce') return { type: 'STUDY_PULL_SCONCE' };
+    if (hotspotId === 'study-will') return { type: 'STUDY_GRAB_WILL' };
+
+    return null;
   },
   canAccessSector,
   getRoomMeta,

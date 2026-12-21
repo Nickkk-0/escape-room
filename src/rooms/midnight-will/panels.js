@@ -1,7 +1,9 @@
 /**
- * Interactive Victorian Mystery Puzzle Modals & Event Bindings for "The Midnight Will" (12 Puzzles).
+ * Minimal, Tactile Victorian Mystery Inspection & Lock Panels for "The Midnight Will".
+ * Complements direct 3D room-scale interactions without spoiling clues across stations.
  */
 
+import { computeMoonlightBeam, MIRROR_DIR_LABELS } from '../../engine3d/manorMap.js';
 import { escapeHtml } from '../../ui/dom.js';
 
 function renderBrassDialBank({ values, stepAction, formId, inputId, placeholder, maxLen, solved, submitLabel, solvedLabel }) {
@@ -24,35 +26,6 @@ function renderBrassDialBank({ values, stepAction, formId, inputId, placeholder,
         ${escapeHtml(solved ? solvedLabel : submitLabel)}
       </button>
     </form>
-  `;
-}
-
-function renderPortraitSilhouette(id, accent) {
-  const hair =
-    id === 'evelyn'
-      ? '<path d="M26 24 C26 10, 54 10, 54 24 L56 42 C50 38, 30 38, 24 42 Z" fill="#1d1815"/>'
-      : id === 'clara'
-        ? '<path d="M27 25 C27 12, 53 12, 53 25 C53 28, 27 28, 27 25 Z" fill="#2c2a29"/><circle cx="40" cy="11" r="6" fill="#2c2a29"/>'
-        : '<path d="M27 23 C27 11, 53 11, 53 23 C49 18, 31 18, 27 23 Z" fill="#201a17"/>';
-  const collar =
-    id === 'croft'
-      ? '<path d="M26 52 L40 66 L54 52" fill="none" stroke="#e8e2d2" stroke-width="3"/><circle cx="40" cy="60" r="3" fill="#e8a435"/>'
-      : id === 'marcus'
-        ? '<path d="M24 52 L40 70 L56 52" fill="none" stroke="#d4c7b0" stroke-width="2.5"/><path d="M36 52 L44 52 L40 64 Z" fill="#8f2d36"/>'
-        : '<path d="M28 52 Q40 60 52 52" fill="none" stroke="#efe9dc" stroke-width="3"/>';
-
-  return `
-    <svg viewBox="0 0 80 78" class="mw-portrait-svg" aria-hidden="true">
-      <rect width="80" height="78" rx="4" fill="#1a1715"/>
-      <ellipse cx="40" cy="36" rx="32" ry="30" fill="${accent}" fill-opacity="0.26"/>
-      <path d="M16 78 C16 56, 26 48, 40 48 C54 48, 64 56, 64 78 Z" fill="#1f1e22" stroke="${accent}" stroke-opacity="0.65" stroke-width="1.5"/>
-      ${collar}
-      <circle cx="40" cy="30" r="12.5" fill="#d8bfa3"/>
-      ${hair}
-      <circle cx="35.5" cy="30" r="1.5" fill="#1b1512"/>
-      <circle cx="44.5" cy="30" r="1.5" fill="#1b1512"/>
-      <path d="M36 36 Q40 38.5 44 36" fill="none" stroke="#5b3d2e" stroke-width="1.5" stroke-linecap="round"/>
-    </svg>
   `;
 }
 
@@ -103,66 +76,115 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
     // =====================================================
     // ROOM 1: THE GRAND FOYER
     // =====================================================
+    case 'foyer-guestbook': {
+      return {
+        title: 'Room 1A — Foyer Guestbook Lectern',
+        html: `
+          <div class="panel-stack">
+            <div class="mw-parchment">
+              <div class="mw-kicker">VANCE MANOR · 70TH BIRTHDAY GUESTBOOK</div>
+              <table class="mw-paper-table">
+                <thead><tr><th>Household Role</th><th>Guest Name</th></tr></thead>
+                <tbody>
+                  ${mission.foyer.guestbook
+                    .map(
+                      (g) => `
+                    <tr>
+                      <td><strong>${escapeHtml(g.role)}</strong></td>
+                      <td>${escapeHtml(g.name)}</td>
+                    </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+              <p class="mw-paper-note">Check the <strong>Victorian Coat Rack</strong> along the West wall to find each guest’s numbered brass coat-check tag!</p>
+            </div>
+          </div>
+        `,
+      };
+    }
+
+    case 'foyer-coatrack': {
+      return {
+        title: 'Room 1A — Victorian Coat Rack',
+        html: `
+          <div class="panel-stack">
+            <div class="mw-parchment">
+              <div class="mw-kicker">NUMBERED BRASS COAT-CHECK TAGS</div>
+              <table class="mw-paper-table">
+                <thead><tr><th>Garment</th><th>Owner</th><th>Brass Tag</th></tr></thead>
+                <tbody>
+                  ${mission.foyer.coatRack
+                    .map(
+                      (c) => `
+                    <tr>
+                      <td>${escapeHtml(c.item)}</td>
+                      <td><strong>${escapeHtml(c.name)}</strong></td>
+                      <td class="mono"><strong>${escapeHtml(c.tag)}</strong></td>
+                    </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+              <p class="mw-paper-note">Match each guest’s role from the <strong>Guestbook Lectern</strong> to the brass plaque on the <strong>Coat-Check Box</strong>.</p>
+            </div>
+          </div>
+        `,
+      };
+    }
+
     case 'foyer-seating': {
       const f = roomState.foyer;
       return {
-        title: 'Room 1A — Coat-Check Box & Guestbook',
+        title: 'Room 1A — Coat-Check Box',
         html: `
           <div class="panel-stack">
-            <div class="panel-split">
-              <div class="mw-parchment">
-                <div class="mw-kicker">FOYER GUESTBOOK</div>
-                <table class="mw-paper-table">
-                  <thead><tr><th>Role</th><th>Guest</th><th>Seat</th></tr></thead>
-                  <tbody>
-                    ${mission.foyer.guestbook
-                      .map(
-                        (g) => `
-                      <tr>
-                        <td><strong>${escapeHtml(g.role)}</strong></td>
-                        <td>${escapeHtml(g.name)}</td>
-                        <td class="mono"><strong>${escapeHtml(String(g.seat))}</strong></td>
-                      </tr>`,
-                      )
-                      .join('')}
-                  </tbody>
-                </table>
-              </div>
-
-              <div class="panel-box" style="margin:0; justify-content:center;">
-                <span class="chip chip-amber">Brass Box Plaque</span>
-                <p style="font-family:var(--font-serif); font-size:19px; color:#f2e2be; margin-top:4px;">
-                  "${escapeHtml(mission.foyer.seatingPlaque)}"
-                </p>
-                <p class="dossier-note">Enter the 3-digit seat code to unlock the Coat-Check Box.</p>
-                ${
-                  f.seatingSolved
-                    ? `<div class="well" style="padding:10px; border-color:var(--teal);">
-                        <strong style="color:var(--teal);">Recovered:</strong><br/>
-                        • <strong>UV Flashlight</strong> (keep for Room 4)<br/>
-                        • <strong>Hour Clue:</strong> "${escapeHtml(mission.foyer.hourClue)}"
-                      </div>`
-                    : ''
-                }
-              </div>
-            </div>
-
-            <div class="panel-box" style="margin:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>3-Digit Coat-Check Padlock</h3>
-                <span class="chip ${f.seatingSolved ? 'chip-teal' : 'chip-amber'}">${f.seatingSolved ? 'UNLOCKED' : 'LOCKED'}</span>
-              </div>
+            <div class="well mw-lock-well">
+              <div class="mw-brass-plaque">${escapeHtml(mission.foyer.seatingPlaque)}</div>
+              <p class="dossier-note" style="text-align:center;">
+                Roam the West &amp; South Foyer (Guestbook Lectern + Victorian Coat Rack) to match each role to its brass coat-check tag.
+              </p>
               ${renderBrassDialBank({
                 values: f.seatingDials,
                 stepAction: 'FOYER_SEATING_STEP',
-                formId: 'mw-seating-form',
-                inputId: 'mw-seating-input',
-                placeholder: 'Type 3 digits (or use dials)',
+                formId: 'mw-foyer-seating-form',
+                inputId: 'mw-foyer-seating-input',
+                placeholder: '3-digit code',
                 maxLen: 3,
                 solved: f.seatingSolved,
                 submitLabel: 'Unlock Box',
                 solvedLabel: 'Box Opened',
               })}
+              ${
+                f.seatingSolved
+                  ? `<div class="mw-reward-banner">
+                      <strong>Recovered:</strong> Hour Clue — <em>"${escapeHtml(mission.foyer.hourClue)}"</em>
+                    </div>`
+                  : ''
+              }
+            </div>
+          </div>
+        `,
+      };
+    }
+
+    case 'foyer-poem': {
+      return {
+        title: 'Room 1B — Parchment Poem',
+        html: `
+          <div class="panel-stack">
+            <div class="mw-parchment">
+              <div class="mw-kicker">HANDWRITTEN VERSE</div>
+              <p style="white-space:pre-line; font-style:italic; line-height:1.6; font-size:15px; margin:8px 0;">
+                ${escapeHtml(mission.foyer.poem)}
+              </p>
+              <p class="mw-paper-note">
+                ${
+                  roomState.uvFlashlightFound
+                    ? 'You found the UV Flashlight! Press <strong>[U]</strong> to switch on the violet 3D beam and walk along the 4 East Wall Portraits.'
+                    : 'Search the South-East Foyer for the loose <strong>UV Flashlight</strong>, then press <strong>[U]</strong> to shine it on the 4 East Wall Portraits!'
+                }
+              </p>
             </div>
           </div>
         `,
@@ -172,53 +194,32 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
     case 'foyer-portraits': {
       const f = roomState.foyer;
       return {
-        title: 'Room 1B — Suspect Portraits & Parlor Cryptex',
+        title: 'Room 1B — Parlor Cryptex',
         html: `
           <div class="panel-stack">
-            <p class="dossier-note">
-              Each gilded frame bears a Roman numeral (<strong>I – IV</strong>) and one <strong>underlined letter</strong> on its brass nameplate. Order <strong>I → II → III → IV</strong> to unlock the Parlor Cryptex.
-            </p>
-            <div class="mw-portrait-grid">
-              ${mission.foyer.portraits
-                .map(
-                  (p) => `
-                <article class="mw-portrait-frame">
-                  <div class="mw-roman-badge">${escapeHtml(p.roman)}</div>
-                  ${renderPortraitSilhouette(p.id, p.accent)}
-                  <div class="mw-nameplate">
-                    <span>${escapeHtml(p.nameplatePrefix)}<u class="mw-underlined-letter">${escapeHtml(p.underlined)}</u>${escapeHtml(p.nameplateSuffix)}</span>
-                  </div>
-                  <div class="mw-portrait-sub">${escapeHtml(p.subtitle)}</div>
-                </article>`,
-                )
-                .join('')}
-            </div>
-
-            ${
-              f.portraitsSolved
-                ? `<div class="well" style="padding:10px 14px;">
-                    <strong style="color:var(--teal);">Recovered from Parlor Cryptex:</strong>
-                    <strong>Pendulum Key</strong> + <strong>Minute Clue:</strong> "${escapeHtml(mission.foyer.minuteClue)}"
-                  </div>`
-                : ''
-            }
-
-            <div class="panel-box" style="margin:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>4-Letter Parlor Cryptex</h3>
-                <span class="chip ${f.portraitsSolved ? 'chip-teal' : 'chip-amber'}">${f.portraitsSolved ? 'UNLOCKED' : 'LOCKED'}</span>
-              </div>
+            <div class="well mw-lock-well">
+              <div class="mw-brass-plaque">PARLOR CRYPTEX · ORDER ROMAN SEALS I → IV</div>
+              <p class="dossier-note" style="text-align:center;">
+                Equip the loose <strong>UV Flashlight</strong>, press <strong>[U]</strong>, and shine the live violet 3D beam across the <strong>4 portraits along the East wall</strong> to reveal their fluorescent Roman numerals and hidden letters.
+              </p>
               ${renderBrassDialBank({
                 values: f.cryptexDials,
                 stepAction: 'FOYER_CRYPTEX_STEP',
-                formId: 'mw-cryptex-form',
-                inputId: 'mw-cryptex-input',
-                placeholder: 'Type 4 letters',
+                formId: 'mw-foyer-cryptex-form',
+                inputId: 'mw-foyer-cryptex-input',
+                placeholder: '4-letter word',
                 maxLen: 4,
                 solved: f.portraitsSolved,
-                submitLabel: 'Open Cryptex',
+                submitLabel: 'Twist Cryptex',
                 solvedLabel: 'Cryptex Opened',
               })}
+              ${
+                f.portraitsSolved
+                  ? `<div class="mw-reward-banner">
+                      <strong>Recovered:</strong> Brass Pendulum Key &amp; Clock Weight + Minute Clue — <em>"${escapeHtml(mission.foyer.minuteClue)}"</em>
+                    </div>`
+                  : ''
+              }
             </div>
           </div>
         `,
@@ -227,69 +228,34 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
 
     case 'foyer-clock': {
       const f = roomState.foyer;
-      const canUnlockDoor = f.portraitsSolved && !f.pendulumUnlocked;
       return {
         title: 'Room 1C — The Grandfather Clock',
         html: `
           <div class="panel-stack">
             <div class="panel-split">
-              <div class="mw-clock-wrap">
+              <div class="well" style="display:flex; flex-direction:column; align-items:center; gap:10px;">
                 ${renderAnalogClockSvg(f.clockHour, f.clockMinute, '#e8a435', 'Grandfather Clock')}
-                <div class="mw-clock-readout mono">${formatClock(f.clockHour, f.clockMinute)}</div>
+                <div class="mono" style="font-size:24px; font-weight:700; color:var(--amber);">${formatClock(f.clockHour, f.clockMinute)}</div>
               </div>
 
-              <div class="panel-box" style="margin:0; justify-content:space-between;">
-                <div>
-                  <h3>Combine Team Clues</h3>
-                  <ul class="clue-bullet-list" style="margin-top:8px;">
-                    <li>
-                      <strong>Pendulum Key (1B):</strong>
-                      ${
-                        f.pendulumUnlocked
-                          ? `<span style="color:var(--teal);">Unlocked!</span>`
-                          : f.portraitsSolved
-                            ? `<span style="color:var(--amber);">Ready — insert key below!</span>`
-                            : `<span style="color:var(--text-muted);">Solve Suspect Portraits (1B)</span>`
-                      }
-                    </li>
-                    <li>
-                      <strong>Hour Clue (1A):</strong>
-                      ${f.seatingSolved ? escapeHtml(mission.foyer.hourClue) : '<span style="color:var(--text-muted);">Solve Coat-Check Box (1A)</span>'}
-                    </li>
-                    <li>
-                      <strong>Minute Clue (1B):</strong>
-                      ${f.portraitsSolved ? escapeHtml(mission.foyer.minuteClue) : '<span style="color:var(--text-muted);">Solve Suspect Portraits (1B)</span>'}
-                    </li>
-                  </ul>
-                </div>
+              <div class="well mw-lock-well">
+                <div class="mw-brass-plaque">STEP 1 · BRASS PENDULUM WEIGHT</div>
+                <button type="button" class="btn ${f.pendulumUnlocked ? 'btn-teal' : 'btn-primary'}" id="mw-unlock-pendulum" ${f.pendulumUnlocked ? 'disabled' : ''}>
+                  ${f.pendulumUnlocked ? 'Pendulum Swinging' : 'Insert Pendulum Key & Weight'}
+                </button>
 
-                ${
-                  !f.pendulumUnlocked
-                    ? `<button type="button" class="btn ${canUnlockDoor ? 'btn-teal' : ''}" id="mw-unlock-pendulum-btn" ${!f.portraitsSolved ? 'disabled' : ''}>
-                        ${f.portraitsSolved ? 'Insert Pendulum Key' : 'Locked (Need Pendulum Key)'}
-                      </button>`
-                    : `<span class="chip chip-teal">Pendulum Door Open</span>`
-                }
-
+                <div class="mw-brass-plaque" style="margin-top:8px;">STEP 2 · SET HANDS &amp; PULL CHIME LATCH</div>
+                <p class="dossier-note">
+                  Combine the Hour Clue from 1A and the Minute Clue from 1B, then set the hands and pull the brass chime latch.
+                </p>
                 <div class="mw-clock-controls">
-                  <div class="mw-ctrl-pair">
-                    <span class="config-label">Hour</span>
-                    <div class="mw-btn-row">
-                      <button type="button" class="btn btn-sm" data-mw-clock="FOYER_CLOCK_ADJUST" data-mw-field="hour" data-mw-delta="-1" ${f.clockSolved ? 'disabled' : ''}>−1h</button>
-                      <button type="button" class="btn btn-sm" data-mw-clock="FOYER_CLOCK_ADJUST" data-mw-field="hour" data-mw-delta="1" ${f.clockSolved ? 'disabled' : ''}>+1h</button>
-                    </div>
-                  </div>
-                  <div class="mw-ctrl-pair">
-                    <span class="config-label">Minutes</span>
-                    <div class="mw-btn-row">
-                      <button type="button" class="btn btn-sm" data-mw-clock="FOYER_CLOCK_ADJUST" data-mw-field="minute" data-mw-delta="-5" ${f.clockSolved ? 'disabled' : ''}>−5m</button>
-                      <button type="button" class="btn btn-sm" data-mw-clock="FOYER_CLOCK_ADJUST" data-mw-field="minute" data-mw-delta="5" ${f.clockSolved ? 'disabled' : ''}>+5m</button>
-                    </div>
-                  </div>
+                  <button type="button" class="btn btn-sm" data-mw-clock="foyer" data-field="hour" data-delta="-1" ${f.clockSolved ? 'disabled' : ''}>−1 Hr</button>
+                  <button type="button" class="btn btn-sm" data-mw-clock="foyer" data-field="hour" data-delta="1" ${f.clockSolved ? 'disabled' : ''}>+1 Hr</button>
+                  <button type="button" class="btn btn-sm" data-mw-clock="foyer" data-field="minute" data-delta="-5" ${f.clockSolved ? 'disabled' : ''}>−5 Min</button>
+                  <button type="button" class="btn btn-sm" data-mw-clock="foyer" data-field="minute" data-delta="5" ${f.clockSolved ? 'disabled' : ''}>+5 Min</button>
                 </div>
-
                 <button type="button" class="btn btn-primary" id="mw-foyer-clock-submit" ${f.clockSolved ? 'disabled' : ''}>
-                  ${f.clockSolved ? 'Latch Released — Enter Room 2!' : 'Set Clock Hands'}
+                  ${f.clockSolved ? 'Chime Latch Released — North Doors Open' : 'Pull Chime Latch'}
                 </button>
               </div>
             </div>
@@ -301,80 +267,88 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
     // =====================================================
     // ROOM 2: THE GLASS CONSERVATORY
     // =====================================================
+    case 'cons-clipboard': {
+      return {
+        title: 'Room 2A — Botanical Inventory Clipboard',
+        html: `
+          <div class="panel-stack">
+            <div class="mw-parchment">
+              <div class="mw-kicker">CONSERVATORY EXPECTED WEIGHTS</div>
+              <table class="mw-paper-table">
+                <thead><tr><th>Botanical Poison Jar</th><th>Expected Weight</th><th>Where Found</th></tr></thead>
+                <tbody>
+                  ${mission.conservatory.jars
+                    .map(
+                      (j) => `
+                    <tr>
+                      <td><strong>${escapeHtml(j.name)}</strong></td>
+                      <td class="mono"><strong>${j.expected}g</strong></td>
+                      <td>${escapeHtml(j.spot)}</td>
+                    </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+              <p class="mw-paper-note">Pick up each glowing poison jar in the Conservatory and carry it to the <strong>Brass Balance Scale</strong> to measure its actual weight!</p>
+            </div>
+          </div>
+        `,
+      };
+    }
+
     case 'cons-scale': {
       const c = roomState.conservatory;
-      const weighed = mission.conservatory.jars.find((j) => j.id === c.weighedJar) || null;
+      const weighedSet = new Set(c.jarsWeighed || []);
       return {
-        title: 'Room 2A — The Missing Grams Scale',
+        title: 'Room 2A — Brass Balance Scale & Greenhouse Tool Box',
         html: `
           <div class="panel-stack">
             <div class="panel-split">
               <div class="mw-parchment">
-                <div class="mw-kicker">INVENTORY TAG (EXPECTED − ACTUAL)</div>
+                <div class="mw-kicker">WEIGHED JARS (${weighedSet.size} / 3)</div>
                 <table class="mw-paper-table">
-                  <thead><tr><th>Poison Jar</th><th>Expected</th></tr></thead>
+                  <thead><tr><th>Jar</th><th>Expected</th><th>Actual (Scale)</th></tr></thead>
                   <tbody>
                     ${mission.conservatory.jars
-                      .map(
-                        (j) => `
-                      <tr>
-                        <td><strong>${escapeHtml(j.name)}</strong></td>
-                        <td class="mono"><strong>${j.expected}g</strong></td>
-                      </tr>`,
-                      )
+                      .map((j) => {
+                        const weighed = weighedSet.has(j.id) || c.scaleSolved;
+                        return `
+                        <tr>
+                          <td><strong>${escapeHtml(j.name)}</strong></td>
+                          <td class="mono">${j.expected}g</td>
+                          <td class="mono">${weighed ? `<strong>${j.actual}g</strong>` : '<em>Not weighed yet</em>'}</td>
+                        </tr>`;
+                      })
                       .join('')}
                   </tbody>
                 </table>
-                <p style="font-size:12px; color:#5a4630; margin-top:8px;">
-                  Click each jar to place it on the digital scale and compare its actual weight.
-                </p>
+                <p class="mw-paper-note">Pick up the 3 scattered glowing jars in the room and press <strong>[E]</strong> at this scale while holding each jar.</p>
               </div>
 
-              <div class="panel-box" style="margin:0;">
-                <h3>Brass Balance Scale</h3>
-                <div class="mw-scale-readout">
-                  <span class="readout-cell-label">${weighed ? escapeHtml(weighed.name.toUpperCase()) : 'PLACE A JAR'}</span>
-                  <div class="mw-scale-digits">${weighed ? `${weighed.actual} g` : '--- g'}</div>
-                </div>
-                <div class="mw-jar-row">
-                  ${mission.conservatory.jars
-                    .map(
-                      (j) => `
-                    <button type="button" class="mw-jar-btn ${c.weighedJar === j.id ? 'active' : ''}" data-mw-jar="${j.id}">
-                      <span class="mw-jar-swatch" style="background:${j.color};"></span>
-                      <span>${escapeHtml(j.name)}</span>
-                    </button>`,
-                    )
-                    .join('')}
-                </div>
+              <div class="well mw-lock-well">
+                <div class="mw-brass-plaque">GREENHOUSE TOOL BOX · MISSING GRAMS</div>
+                <p class="dossier-note" style="text-align:center;">
+                  Subtract Actual from Expected in order: Foxglove – Hemlock – Belladonna.
+                </p>
+                ${renderBrassDialBank({
+                  values: c.scaleDials,
+                  stepAction: 'CONS_SCALE_STEP',
+                  formId: 'mw-cons-scale-form',
+                  inputId: 'mw-cons-scale-input',
+                  placeholder: '3-digit code',
+                  maxLen: 3,
+                  solved: c.scaleSolved,
+                  submitLabel: 'Unlock Tool Box',
+                  solvedLabel: 'Tool Box Opened',
+                })}
                 ${
                   c.scaleSolved
-                    ? `<div class="well" style="padding:8px 10px;">
-                        <strong style="color:var(--teal);">Recovered:</strong><br/>
-                        • Valve Chart Left: <strong>${escapeHtml(mission.conservatory.valveChartLeft)}</strong><br/>
-                        • <strong>Torn Audit Fragment #1</strong> (carry to Room 4!)
+                    ? `<div class="mw-reward-banner">
+                        <strong>Recovered:</strong> Valve Chart Left (<em>${escapeHtml(mission.conservatory.valveChartLeft)}</em>) + <strong>Torn Audit Fragment #1</strong> (keep for Room 4!).
                       </div>`
                     : ''
                 }
               </div>
-            </div>
-
-            <div class="panel-box" style="margin:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>Greenhouse Tool Box (3-Digit Padlock)</h3>
-                <span class="chip ${c.scaleSolved ? 'chip-teal' : 'chip-amber'}">${c.scaleSolved ? 'UNLOCKED' : 'LOCKED'}</span>
-              </div>
-              ${renderBrassDialBank({
-                values: c.scaleDials,
-                stepAction: 'CONS_SCALE_STEP',
-                formId: 'mw-scale-form',
-                inputId: 'mw-scale-input',
-                placeholder: 'Enter 3 missing-gram digits',
-                maxLen: 3,
-                solved: c.scaleSolved,
-                submitLabel: 'Unlock Tool Box',
-                solvedLabel: 'Tool Box Opened',
-              })}
             </div>
           </div>
         `,
@@ -383,73 +357,41 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
 
     case 'cons-blueprint': {
       const c = roomState.conservatory;
-      const noiseOpacity = c.redFilterOn ? 0.05 : 0.94;
-      const lettersOpacity = c.redFilterOn ? 1 : 0.34;
+      const beam = computeMoonlightBeam(c.mirrors, mission);
+      const mirrors = mission.conservatory.mirrors;
       return {
-        title: 'Room 2B — The Red-Filter Blueprint',
+        title: "Room 2B — Moonflower & Gardener's Lockbox",
         html: `
           <div class="panel-stack">
-            <p class="dossier-note">
-              Hold the <strong>red cellophane viewer</strong> over the scrambled greenhouse blueprint (or drag the lens directly across it) to hide the red noise and reveal 4 bold blue letters.
-            </p>
-
-            <div class="mw-blueprint-wrap" id="mw-blueprint-stage" data-filter-on="${c.redFilterOn ? '1' : '0'}">
-              <svg viewBox="0 0 420 150" class="mw-blueprint-svg" id="mw-blueprint-svg" xmlns="http://www.w3.org/2000/svg">
-                <rect width="420" height="150" fill="${c.redFilterOn ? '#4a1114' : '#f4efe2'}"/>
-                <!-- Blueprint grid lines -->
-                <path d="M0 30 H420 M0 60 H420 M0 90 H420 M0 120 H420 M60 0 V150 M120 0 V150 M180 0 V150 M240 0 V150 M300 0 V150 M360 0 V150" stroke="${c.redFilterOn ? 'rgba(255,120,120,0.16)' : 'rgba(40,90,150,0.12)'}" stroke-width="1"/>
-                <!-- Target blue letters revealed under red filter -->
-                <g opacity="${lettersOpacity}" style="transition:opacity 0.2s ease;">
-                  <text x="68" y="96" text-anchor="middle" fill="${c.redFilterOn ? '#7dd3fc' : '#2563eb'}" font-family="Space Grotesk, sans-serif" font-size="68" font-weight="700">L</text>
-                  <text x="164" y="96" text-anchor="middle" fill="${c.redFilterOn ? '#7dd3fc' : '#2563eb'}" font-family="Space Grotesk, sans-serif" font-size="68" font-weight="700">E</text>
-                  <text x="260" y="96" text-anchor="middle" fill="${c.redFilterOn ? '#7dd3fc' : '#2563eb'}" font-family="Space Grotesk, sans-serif" font-size="68" font-weight="700">A</text>
-                  <text x="356" y="96" text-anchor="middle" fill="${c.redFilterOn ? '#7dd3fc' : '#2563eb'}" font-family="Space Grotesk, sans-serif" font-size="68" font-weight="700">F</text>
-                </g>
-                <!-- Dense red distractor noise lines & decoy glyphs -->
-                <g opacity="${noiseOpacity}" style="transition:opacity 0.2s ease;" pointer-events="none">
-                  <path d="M12 22 L110 132 M40 135 L155 18 M98 14 L220 138 M152 135 L292 18 M210 12 L345 140 M270 138 L405 16 M20 74 Q120 18 210 78 T408 66 M14 106 Q130 148 248 92 T408 118" stroke="#d93b3b" stroke-width="6" fill="none" stroke-linecap="round"/>
-                  <text x="34" y="88" fill="#d93b3b" font-family="Space Grotesk, sans-serif" font-size="56" font-weight="700" transform="rotate(-18 34 88)">X</text>
-                  <text x="116" y="102" fill="#e04848" font-family="Space Grotesk, sans-serif" font-size="64" font-weight="700" transform="rotate(14 116 102)">M</text>
-                  <text x="212" y="90" fill="#d93b3b" font-family="Space Grotesk, sans-serif" font-size="62" font-weight="700" transform="rotate(-12 212 90)">K</text>
-                  <text x="308" y="102" fill="#e04848" font-family="Space Grotesk, sans-serif" font-size="58" font-weight="700" transform="rotate(16 308 102)">R</text>
-                  <text x="378" y="94" fill="#d93b3b" font-family="Space Grotesk, sans-serif" font-size="52" font-weight="700" transform="rotate(-10 378 94)">Z</text>
-                </g>
-              </svg>
-              <div class="mw-ruby-lens" id="mw-ruby-lens" ${c.redFilterOn ? 'hidden' : ''}></div>
-            </div>
-
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <button type="button" class="btn ${c.redFilterOn ? 'btn-teal' : 'btn-primary'}" id="mw-toggle-red-filter">
-                ${c.redFilterOn ? 'Remove Red Cellophane' : 'Hold Red Cellophane Over Blueprint'}
-              </button>
-              <span class="dossier-note">Tip: Drag the lens circle or click the button!</span>
-            </div>
-
-            ${
-              c.blueprintSolved
-                ? `<div class="well" style="padding:10px 14px;">
-                    <strong style="color:var(--teal);">Recovered:</strong> ${escapeHtml(mission.conservatory.gardenerNote)}<br/>
-                    • Valve Chart Right: <strong>${escapeHtml(mission.conservatory.valveChartRight)}</strong>
-                  </div>`
-                : ''
-            }
-
-            <div class="panel-box" style="margin:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>Gardener's Lockbox (4-Letter Padlock)</h3>
-                <span class="chip ${c.blueprintSolved ? 'chip-teal' : 'chip-amber'}">${c.blueprintSolved ? 'UNLOCKED' : 'LOCKED'}</span>
+            <div class="well mw-lock-well">
+              <div class="mw-brass-plaque">MOONLIGHT MIRROR REDIRECT</div>
+              <p class="dossier-note" style="text-align:center;">
+                Walk up to the <strong>3 standing brass mirrors</strong> on the Conservatory floor and press <strong>[E]</strong> to rotate each in 45° clicks until the live 3D moonlight beam strikes the Moonflower bud!
+              </p>
+              <div class="mw-valve-grid">
+                ${mirrors
+                  .map((m) => {
+                    const dirIdx = c.mirrors?.[m.id] ?? m.initDir;
+                    return `
+                    <div class="mw-valve-card">
+                      <strong>${escapeHtml(m.label)}</strong>
+                      <div class="mono" style="font-size:18px; color:var(--amber); margin:4px 0;">${MIRROR_DIR_LABELS[dirIdx]} (${dirIdx * 45}°)</div>
+                      <button type="button" class="btn btn-sm" data-mw-mirror="${escapeHtml(m.id)}" ${c.blueprintSolved ? 'disabled' : ''}>Rotate +45°</button>
+                    </div>`;
+                  })
+                  .join('')}
               </div>
-              ${renderBrassDialBank({
-                values: c.blueprintDials,
-                stepAction: 'CONS_BLUEPRINT_STEP',
-                formId: 'mw-blueprint-form',
-                inputId: 'mw-blueprint-input',
-                placeholder: 'Type 4 letters',
-                maxLen: 4,
-                solved: c.blueprintSolved,
-                submitLabel: 'Unlock Lockbox',
-                solvedLabel: 'Lockbox Opened',
-              })}
+              <div class="dossier-note" style="text-align:center; margin-top:6px;">
+                Active Beam Bounces: <strong>${beam.segments.length}</strong> · Status: <strong>${c.blueprintSolved ? 'Moonflower Bloomed!' : 'Closed Bud'}</strong>
+              </div>
+              ${
+                c.blueprintSolved
+                  ? `<div class="mw-reward-banner">
+                      <strong>Lockbox Popped Open:</strong> ${escapeHtml(mission.conservatory.gardenerNote)}<br/>
+                      <strong>Valve Chart Right:</strong> <em>${escapeHtml(mission.conservatory.valveChartRight)}</em>
+                    </div>`
+                  : ''
+              }
             </div>
           </div>
         `,
@@ -459,61 +401,46 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
     case 'cons-valves': {
       const c = roomState.conservatory;
       const dirs = [
-        { key: 'north', label: 'North' },
-        { key: 'east', label: 'East' },
-        { key: 'south', label: 'South' },
-        { key: 'west', label: 'West' },
+        { id: 'north', label: 'North' },
+        { id: 'east', label: 'East' },
+        { id: 'south', label: 'South' },
+        { id: 'west', label: 'West' },
       ];
       return {
-        title: 'Room 2C — The 4-Valve Terrarium',
+        title: 'Room 2C — 4-Valve Glass Terrarium',
         html: `
           <div class="panel-stack">
-            <div class="panel-split">
-              <div class="well" style="padding:10px 12px;">
-                <span class="readout-cell-label">Valve Chart Left (2A)</span>
-                <strong>${c.scaleSolved ? escapeHtml(mission.conservatory.valveChartLeft) : 'Solve Poison Scale (2A)'}</strong>
-              </div>
-              <div class="well" style="padding:10px 12px;">
-                <span class="readout-cell-label">Valve Chart Right (2B)</span>
-                <strong>${c.blueprintSolved ? escapeHtml(mission.conservatory.valveChartRight) : 'Solve Red-Filter Blueprint (2B)'}</strong>
-              </div>
-            </div>
-
+            <p class="dossier-note">
+              Spin the 4 brass wheel valves mounted at the <strong>North, East, South, and West</strong> sides of this Terrarium in 3D (or fine-tune them below). Once open, pick up the dropped <strong>brass Library Key</strong> and carry it to the North Door!
+            </p>
             <div class="mw-valve-grid">
               ${dirs
-                .map((d) => {
-                  const val = c.valves[d.key];
-                  const rot = (val - 1) * 72;
-                  return `
-                    <div class="mw-valve-card">
-                      <span class="config-label">${d.label}</span>
-                      <svg viewBox="0 0 80 80" width="66" height="66" aria-hidden="true">
-                        <g transform="rotate(${rot} 40 40)">
-                          <circle cx="40" cy="40" r="28" fill="none" stroke="${c.valvesSolved ? '#34b876' : '#e8a435'}" stroke-width="6"/>
-                          <line x1="40" y1="12" x2="40" y2="68" stroke="#c8b08a" stroke-width="4"/>
-                          <line x1="12" y1="40" x2="68" y2="40" stroke="#c8b08a" stroke-width="4"/>
-                          <circle cx="40" cy="40" r="8" fill="#1a1714" stroke="#e8a435" stroke-width="2"/>
-                          <circle cx="40" cy="12" r="4" fill="#d9534f"/>
-                        </g>
-                      </svg>
-                      <div class="mw-valve-controls">
-                        <button type="button" class="btn btn-sm" data-mw-valve="${d.key}" data-mw-delta="-1" ${c.valvesSolved ? 'disabled' : ''}>−</button>
-                        <strong class="mono mw-valve-val">${val}</strong>
-                        <button type="button" class="btn btn-sm" data-mw-valve="${d.key}" data-mw-delta="1" ${c.valvesSolved ? 'disabled' : ''}>+</button>
-                      </div>
-                    </div>`;
-                })
+                .map(
+                  (d) => `
+                <div class="mw-valve-card">
+                  <strong>${d.label} Pipe Valve</strong>
+                  <div class="mono" style="font-size:22px; color:var(--amber); margin:4px 0;">${c.valves[d.id]}</div>
+                  <div style="display:flex; gap:6px; justify-content:center;">
+                    <button type="button" class="btn btn-sm" data-mw-valve="${d.id}" data-delta="-1" ${c.terrariumOpened ? 'disabled' : ''}>−</button>
+                    <button type="button" class="btn btn-sm" data-mw-valve="${d.id}" data-delta="1" ${c.terrariumOpened ? 'disabled' : ''}>+</button>
+                  </div>
+                </div>`,
+                )
                 .join('')}
             </div>
-
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <span class="chip ${c.valvesSolved ? 'chip-teal' : 'chip-amber'}">
-                ${c.valvesSolved ? 'Library Key Dropped!' : `Current: ${c.valves.north} – ${c.valves.east} – ${c.valves.south} – ${c.valves.west}`}
-              </span>
-              <button type="button" class="btn btn-primary" id="mw-valves-submit" ${c.valvesSolved ? 'disabled' : ''}>
-                ${c.valvesSolved ? 'Terrarium Open — Enter Room 3!' : 'Release Terrarium Valves'}
-              </button>
-            </div>
+            ${
+              c.terrariumOpened
+                ? `<div class="mw-reward-banner">
+                    ${
+                      c.valvesSolved
+                        ? '<strong>Library Door Unlocked!</strong> Walk through the North Door to Room 3: The Library &amp; Apothecary.'
+                        : c.libraryKeyPickedUp
+                          ? '<strong>Library Key Held!</strong> Carry it to the North Door and press <strong>[E]</strong> to unlock Room 3.'
+                          : '<strong>Terrarium Dome Opened!</strong> Close this panel and press <strong>[E]</strong> to pick up the brass Library Key!'
+                    }
+                  </div>`
+                : `<button type="button" class="btn btn-primary" id="mw-cons-valve-submit">Test Terrarium Pressure</button>`
+            }
           </div>
         `,
       };
@@ -524,76 +451,91 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
     // =====================================================
     case 'lib-alibi': {
       const l = roomState.library;
+      const foundSlips = new Set(l.discoveredSlips || []);
+      const suspects = [
+        { id: 'clara', label: 'Clara Sterling (Housekeeper)' },
+        { id: 'marcus', label: 'Marcus Thorne (Partner)' },
+        { id: 'croft', label: 'Dr. Julian Croft (Physician)' },
+        { id: 'evelyn', label: 'Lady Evelyn Vance (Niece)' },
+      ];
       return {
-        title: 'Room 3A — The Quick Alibi Board',
+        title: 'Room 3A — 3D Manor Map Table & Suspect Pawns',
         html: `
           <div class="panel-stack">
             <div class="panel-split">
-              <div class="panel-box" style="margin:0;">
-                <h3>Manor Floor Plan</h3>
-                <svg viewBox="0 0 260 150" class="mw-floorplan-svg" role="img" aria-label="Vance Manor Floor Plan">
-                  <rect x="8" y="8" width="116" height="62" rx="4" fill="#2c1d18" stroke="#d9534f" stroke-width="1.5"/>
-                  <text x="66" y="34" text-anchor="middle" fill="#e8a435" font-family="IBM Plex Mono" font-size="11" font-weight="700">ROOM 0</text>
-                  <text x="66" y="52" text-anchor="middle" fill="#f3e8d2" font-family="IBM Plex Sans" font-size="13" font-weight="700">Study</text>
-
-                  <rect x="136" y="8" width="116" height="62" rx="4" fill="#182433" stroke="#6b8cae" stroke-width="1.5"/>
-                  <text x="194" y="34" text-anchor="middle" fill="#e8a435" font-family="IBM Plex Mono" font-size="11" font-weight="700">ROOM 2</text>
-                  <text x="194" y="52" text-anchor="middle" fill="#f3e8d2" font-family="IBM Plex Sans" font-size="13" font-weight="700">Terrace</text>
-
-                  <rect x="8" y="80" width="116" height="62" rx="4" fill="#242018" stroke="#c89d4c" stroke-width="1.5"/>
-                  <text x="66" y="106" text-anchor="middle" fill="#e8a435" font-family="IBM Plex Mono" font-size="11" font-weight="700">ROOM 6</text>
-                  <text x="66" y="124" text-anchor="middle" fill="#f3e8d2" font-family="IBM Plex Sans" font-size="13" font-weight="700">Kitchen</text>
-
-                  <rect x="136" y="80" width="116" height="62" rx="4" fill="#142921" stroke="#34b876" stroke-width="1.5"/>
-                  <text x="194" y="106" text-anchor="middle" fill="#e8a435" font-family="IBM Plex Mono" font-size="11" font-weight="700">ROOM 9</text>
-                  <text x="194" y="124" text-anchor="middle" fill="#f3e8d2" font-family="IBM Plex Sans" font-size="13" font-weight="700">Conservatory</text>
-                </svg>
-                <div class="well" style="padding:8px 10px; text-align:center;">
-                  <span class="readout-cell-label">Cabinet Plaque Order</span>
-                  <strong>${escapeHtml(mission.library.alibiPlaque)}</strong>
-                </div>
+              <div class="mw-parchment">
+                <div class="mw-kicker">WITNESS ALIBI SLIPS FOUND (${foundSlips.size} / 4)</div>
+                <ul class="clue-bullet-list">
+                  ${mission.library.witnessSlips
+                    .map((s) =>
+                      foundSlips.has(s.id) || l.alibiSolved
+                        ? `<li><strong>${escapeHtml(s.spot)}:</strong> ${escapeHtml(s.text)}</li>`
+                        : `<li><strong>${escapeHtml(s.spot)}:</strong> <em>Not yet inspected — walk there in the Library and press [E].</em></li>`,
+                    )
+                    .join('')}
+                </ul>
               </div>
 
-              <div class="mw-slips-stack">
-                ${mission.library.witnessSlips
-                  .map(
-                    (s) => `
-                  <div class="mw-witness-slip ${s.status === 'Contradiction' ? 'alert' : ''}">
-                    <span class="chip ${s.status === 'Contradiction' ? 'chip-crimson' : 'chip-teal'}" style="align-self:flex-start;">${escapeHtml(s.status)}</span>
-                    <p>${escapeHtml(s.text)}</p>
-                  </div>`,
-                  )
-                  .join('')}
+              <div class="well mw-lock-well">
+                <div class="mw-brass-plaque">PLACE EACH SUSPECT PAWN AT THEIR 11:15 PM LOCATION</div>
+                <div style="display:flex; flex-direction:column; gap:8px; width:100%;">
+                  ${suspects
+                    .map((s) => {
+                      const cur = l.pawnPlacements?.[s.id] || '';
+                      return `
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <span style="font-size:13px;"><strong>${escapeHtml(s.label)}</strong></span>
+                        <select class="input" style="max-width:160px;" data-mw-pawn="${s.id}" ${l.alibiSolved ? 'disabled' : ''}>
+                          <option value="">-- Place Pawn --</option>
+                          ${mission.library.floorPlan
+                            .map(
+                              (rm) =>
+                                `<option value="${rm.id}" ${cur === rm.id ? 'selected' : ''}>${escapeHtml(rm.name)}</option>`,
+                            )
+                            .join('')}
+                        </select>
+                      </div>`;
+                    })
+                    .join('')}
+                </div>
+                ${
+                  l.alibiSolved
+                    ? `<div class="mw-reward-banner">
+                        <strong>Apothecary Cabinet Popped Open!</strong><br/>
+                        <strong>Book Part 1:</strong> ${escapeHtml(mission.library.bookPart1)}<br/>
+                        <strong>Coroner’s Slip:</strong> "${escapeHtml(mission.library.coronerNote)}"<br/>
+                        <strong>Butler’s Log:</strong> ${escapeHtml(mission.library.butlerLog)}
+                      </div>`
+                    : `<p class="dossier-note" style="text-align:center;">When all 4 pawns click onto their true 11:15 PM rooms, the Apothecary Cabinet latch pops open!</p>`
+                }
               </div>
             </div>
+          </div>
+        `,
+      };
+    }
 
-            ${
-              l.alibiSolved
-                ? `<div class="well" style="padding:10px 14px;">
-                    <strong style="color:var(--teal);">Recovered:</strong><br/>
-                    • <strong>Book Sequence Part 1:</strong> ${escapeHtml(mission.library.bookPart1)}<br/>
-                    • <strong>Coroner's Slip:</strong> "${escapeHtml(mission.library.coronerNote)}"<br/>
-                    • <strong>Butler's Log:</strong> ${escapeHtml(mission.library.butlerLog)}
-                  </div>`
-                : ''
-            }
-
-            <div class="panel-box" style="margin:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>Apothecary Cabinet (4-Digit Padlock)</h3>
-                <span class="chip ${l.alibiSolved ? 'chip-teal' : 'chip-amber'}">${l.alibiSolved ? 'UNLOCKED' : 'LOCKED'}</span>
-              </div>
-              ${renderBrassDialBank({
-                values: l.alibiDials,
-                stepAction: 'LIB_ALIBI_STEP',
-                formId: 'mw-alibi-form',
-                inputId: 'mw-alibi-input',
-                placeholder: 'Enter 4 room digits',
-                maxLen: 4,
-                solved: l.alibiSolved,
-                submitLabel: 'Unlock Cabinet',
-                solvedLabel: 'Cabinet Opened',
-              })}
+    case 'lib-burner': {
+      const l = roomState.library;
+      const tested = new Set(l.testedVials || []);
+      return {
+        title: 'Room 3B — 3D Spirit Burner & Reagent Bench',
+        html: `
+          <div class="panel-stack">
+            <p class="dossier-note">
+              Pick up each of the 4 unlabeled glass vials on the East Apothecary shelf and press <strong>[E]</strong> at this Spirit Burner to watch its live 3D flame/smoke/color reaction!
+            </p>
+            <div class="mw-parchment">
+              <div class="mw-kicker">LAB REACTION LOG (${tested.size} / 4 TESTED)</div>
+              <ul class="clue-bullet-list">
+                ${mission.library.vials
+                  .map((v) =>
+                    tested.has(v.id)
+                      ? `<li><strong>${escapeHtml(v.label)} (${escapeHtml(v.name)}):</strong> ${escapeHtml(v.reaction)}</li>`
+                      : `<li><strong>${escapeHtml(v.label)}:</strong> <em>Untested — carry from East shelf to burner.</em></li>`,
+                  )
+                  .join('')}
+              </ul>
             </div>
           </div>
         `,
@@ -602,66 +544,34 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
 
     case 'lib-toxicology': {
       const l = roomState.library;
-      const inspected = mission.library.vials.find((v) => v.id === l.inspectedVial) || null;
       return {
-        title: 'Room 3B — The 4-Vial Toxicology Check',
+        title: 'Room 3B — Apothecary Desk Drawer Receptacle',
         html: `
           <div class="panel-stack">
-            <div class="well" style="padding:10px 14px;">
-              <span class="readout-cell-label">Toxicology Card &amp; Coroner's Slip</span>
-              <strong style="color:var(--amber);">"Clear, odorless, mimicked cardiac arrest"</strong>
-              ${!l.alibiSolved ? '<div class="dossier-note" style="margin-top:4px;">(Also confirmed on the Coroner’s Slip inside the Apothecary Cabinet.)</div>' : ''}
-            </div>
-
-            <div class="mw-vial-rack">
-              ${mission.library.vials
-                .map(
-                  (v) => `
-                <button type="button" class="mw-vial-card ${l.inspectedVial === v.id ? 'selected' : ''}" data-mw-vial="${v.id}">
-                  <div class="mw-vial-glass">
-                    <div class="mw-vial-cork"></div>
-                    <div class="mw-vial-liquid" style="background:${v.color};"></div>
-                  </div>
-                  <strong>#${v.num} ${escapeHtml(v.name)}</strong>
-                  <span class="dossier-note">${escapeHtml(v.appearance)}</span>
-                </button>`,
-                )
-                .join('')}
-            </div>
-
-            <div class="well mw-vial-inspector">
-              ${
-                inspected
-                  ? `<span>Engraved under <strong>#${inspected.num} ${escapeHtml(inspected.name)}</strong>:</span> <strong class="mono mw-base-code">${escapeHtml(inspected.baseCode)}</strong>`
-                  : `<span class="dossier-note">Click any vial above to lift it and read the 4-letter code printed on its base.</span>`
-              }
-            </div>
-
-            ${
-              l.toxicologySolved
-                ? `<div class="well" style="padding:10px 14px;">
-                    <strong style="color:var(--teal);">Confirmed Poison:</strong> Foxglove / Digitalis<br/>
-                    • <strong>Book Sequence Part 2:</strong> ${escapeHtml(mission.library.bookPart2)}
-                  </div>`
-                : ''
-            }
-
-            <div class="panel-box" style="margin:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>Desk Drawer (4-Letter Padlock)</h3>
-                <span class="chip ${l.toxicologySolved ? 'chip-teal' : 'chip-amber'}">${l.toxicologySolved ? 'UNLOCKED' : 'LOCKED'}</span>
-              </div>
+            <div class="well mw-lock-well">
+              <div class="mw-brass-plaque">SLOT MATCHING VIAL OR ENTER BASE CODE</div>
+              <p class="dossier-note" style="text-align:center;">
+                Carry the unlabeled vial that stayed <strong>crystal clear &amp; odorless</strong> over the Spirit Burner and press <strong>[E]</strong> here to slot it in — or dial its 4-letter base code below.
+              </p>
               ${renderBrassDialBank({
                 values: l.toxDials,
                 stepAction: 'LIB_TOX_STEP',
-                formId: 'mw-tox-form',
-                inputId: 'mw-tox-input',
-                placeholder: 'Enter 4-letter vial code',
+                formId: 'mw-lib-tox-form',
+                inputId: 'mw-lib-tox-input',
+                placeholder: '4-letter base code',
                 maxLen: 4,
                 solved: l.toxicologySolved,
                 submitLabel: 'Unlock Drawer',
                 solvedLabel: 'Drawer Opened',
               })}
+              ${
+                l.toxicologySolved
+                  ? `<div class="mw-reward-banner">
+                      <strong>Poison Confirmed:</strong> Foxglove / Digitalis!<br/>
+                      <strong>Book Sequence Part 2:</strong> <em>${escapeHtml(mission.library.bookPart2)}</em>
+                    </div>`
+                  : ''
+              }
             </div>
           </div>
         `,
@@ -674,118 +584,93 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
         title: 'Room 3C — The Secret Bookcase',
         html: `
           <div class="panel-stack">
-            <div class="panel-split">
-              <div class="well" style="padding:10px 12px;">
-                <span class="readout-cell-label">Book Sequence Part 1 (3A)</span>
-                <strong>${l.alibiSolved ? escapeHtml(mission.library.bookPart1) : 'Solve Alibi Board (3A)'}</strong>
-              </div>
-              <div class="well" style="padding:10px 12px;">
-                <span class="readout-cell-label">Book Sequence Part 2 (3B)</span>
-                <strong>${l.toxicologySolved ? escapeHtml(mission.library.bookPart2) : 'Solve Toxicology Check (3B)'}</strong>
-              </div>
-            </div>
-
-            <div class="mw-bookshelf">
+            <p class="dossier-note">
+              First find the <strong>2 missing colored books</strong> (Gold &amp; Emerald) on the Library tables and shelve them into the empty gaps. Then pull all <strong>4 protruding 3D switch-books</strong> in order right on the bookcase (or click below)!
+            </p>
+            <div class="mw-book-row">
               ${mission.library.books
                 .map((b) => {
-                  const orderIdx = l.pulledBooks.indexOf(b.id);
-                  const pulled = orderIdx !== -1;
+                  const shelved = l.shelvedBooks?.includes(b.id);
+                  const pullIdx = l.pulledBooks.indexOf(b.id);
                   return `
-                    <button type="button" class="mw-book-spine ${pulled ? 'pulled' : ''}" data-mw-book="${b.id}" style="background:${b.hex};" ${l.bookcaseSolved ? 'disabled' : ''}>
-                      <span class="mw-book-order">${pulled ? `#${orderIdx + 1}` : 'PULL'}</span>
-                      <span class="mw-book-label">${escapeHtml(b.label)}</span>
-                      <span class="mw-book-sub">${escapeHtml(b.title)}</span>
-                    </button>`;
+                  <button
+                    type="button"
+                    class="mw-book-btn ${pullIdx !== -1 ? 'pulled' : ''}"
+                    style="--book-col:${b.hex}; opacity:${shelved ? 1 : 0.45};"
+                    data-mw-book="${b.id}"
+                    ${l.bookcaseSolved || !shelved ? 'disabled' : ''}
+                  >
+                    <span class="mw-book-spine">${escapeHtml(b.label)}</span>
+                    <span class="mw-book-title">${shelved ? escapeHtml(b.title) : `Missing (${escapeHtml(b.spot || 'Library')})`}</span>
+                    ${pullIdx !== -1 ? `<span class="mw-book-order">#${pullIdx + 1}</span>` : ''}
+                  </button>`;
                 })
                 .join('')}
             </div>
-
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <button type="button" class="btn btn-sm" id="mw-books-reset" ${l.bookcaseSolved ? 'disabled' : ''}>Reset Books</button>
-              <span class="chip ${l.bookcaseSolved ? 'chip-teal' : 'chip-amber'}">
-                ${
-                  l.bookcaseSolved
-                    ? 'Passage to Study Open!'
-                    : l.pulledBooks.length
-                      ? `Order: ${l.pulledBooks.map((id) => mission.library.books.find((b) => b.id === id)?.label || id).join(' → ')}`
-                      : 'Pull all 4 books in order'
-                }
-              </span>
-              <button type="button" class="btn btn-primary" id="mw-books-submit" ${l.bookcaseSolved ? 'disabled' : ''}>
-                ${l.bookcaseSolved ? 'Revolved — Enter Room 4!' : 'Open Secret Bookcase'}
-              </button>
+            <div style="display:flex; gap:10px; justify-content:center;">
+              <button type="button" class="btn btn-ghost" id="mw-lib-book-reset" ${l.bookcaseSolved ? 'disabled' : ''}>Reset Books</button>
             </div>
+            ${
+              l.bookcaseSolved
+                ? `<div class="mw-reward-banner"><strong>Secret Bookcase Revolved!</strong> Walk through the North passage into Room 4: Lord Vance’s Study!</div>`
+                : ''
+            }
           </div>
         `,
       };
     }
 
     // =====================================================
-    // ROOM 4: LORD VANCE'S STUDY
+    // ROOM 4: LORD VANCE'S STUDY (GRAND FINALE)
     // =====================================================
     case 'study-ledger': {
       const s = roomState.study;
-      const hasUv = Boolean(roomState.foyer.seatingSolved);
-      const hasFrag1 = Boolean(roomState.conservatory.scaleSolved);
+      const uvFound = Boolean(roomState.uvFlashlightFound);
+      const anyUv = Boolean(s.uvActive || Object.values(roomState.uvOnByPlayer || {}).some(Boolean));
       return {
-        title: 'Room 4A — Two-Piece Embezzlement Ledger',
+        title: 'Room 4A — Study Desk Ledger & Mantel Box',
         html: `
           <div class="panel-stack">
             <div class="panel-split">
-              <div class="mw-parchment ${s.uvActive ? 'uv-lit' : ''}">
-                <div class="mw-kicker">TORN AUDIT FRAGMENT #1 (ROOM 2A)</div>
+              <div class="mw-parchment ${anyUv && s.ledgerAssembled ? 'mw-uv-lit' : ''}">
+                <div class="mw-kicker">REASSEMBLED VANCE AUDIT LEDGER</div>
+                <p><strong>Fragment #1 (Room 2A):</strong> ${escapeHtml(mission.study.fragment1)}</p>
                 ${
-                  hasFrag1
-                    ? `<p class="mw-ledger-text">${escapeHtml(mission.study.fragment1)}</p>`
-                    : `<p class="dossier-note">Missing Fragment #1 — use the South Return Door to solve Room 2A’s Poison Scale!</p>`
+                  s.ledgerAssembled
+                    ? `<p><strong>Fragment #2 (Fireplace):</strong> ${escapeHtml(mission.study.fragment2)}</p>`
+                    : `<p class="dossier-note"><em>Fragment #2 is still burning in the West Stone Fireplace! Grab the Brass Fireplace Tongs beside the hearth to rescue it and lay it on this desk.</em></p>`
                 }
-                <div class="mw-uv-ink ${s.uvActive ? 'revealed' : ''}">
-                  ${s.uvActive ? `UV: "${escapeHtml(mission.study.uvText)}"` : '••••••••••••••'}
-                </div>
+                ${
+                  s.ledgerAssembled && anyUv
+                    ? `<div class="mw-uv-reveal">UV INK GLOWING: "${escapeHtml(mission.study.uvText)}"</div>`
+                    : s.ledgerAssembled
+                      ? `<button type="button" class="btn btn-teal btn-sm" id="mw-study-uv-btn" ${uvFound ? '' : 'disabled'}>Shine UV Flashlight [U]</button>`
+                      : ''
+                }
               </div>
 
-              <div class="mw-parchment ${s.uvActive ? 'uv-lit' : ''}">
-                <div class="mw-kicker">TORN AUDIT FRAGMENT #2 (FIREPLACE TRAY)</div>
-                <p class="mw-ledger-text">${escapeHtml(mission.study.fragment2)}</p>
-                <div class="mw-uv-ink ${s.uvActive ? 'revealed' : ''}">
-                  ${s.uvActive ? 'UV: MATCH ACCOUNT #8841' : '••••••••••••••'}
-                </div>
+              <div class="well mw-lock-well">
+                <div class="mw-brass-plaque">MANTEL BOX · 4-DIGIT ACCOUNT #</div>
+                ${renderBrassDialBank({
+                  values: s.ledgerDials,
+                  stepAction: 'STUDY_LEDGER_STEP',
+                  formId: 'mw-study-ledger-form',
+                  inputId: 'mw-study-ledger-input',
+                  placeholder: '4-digit code',
+                  maxLen: 4,
+                  solved: s.ledgerSolved,
+                  submitLabel: 'Unlock Mantel Box',
+                  solvedLabel: 'Mantel Box Opened',
+                })}
+                ${
+                  s.ledgerSolved
+                    ? `<div class="mw-reward-banner">
+                        <strong>Motive Proven:</strong> $250k Embezzlement!<br/>
+                        <strong>Empty Foxglove Vial ("J.C.")</strong> + <strong>Clock Tag:</strong> <em>"${escapeHtml(mission.study.clockTag)}"</em>
+                      </div>`
+                    : ''
+                }
               </div>
-            </div>
-
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <button type="button" class="btn ${s.uvActive ? 'btn-teal' : 'btn-primary'}" id="mw-toggle-uv" ${!hasUv ? 'disabled' : ''}>
-                ${!hasUv ? 'Need UV Flashlight (Room 1A)' : s.uvActive ? 'Turn Off UV Flashlight' : 'Shine UV Flashlight'}
-              </button>
-              <span class="dossier-note">Brought from Room 1A Coat-Check Box</span>
-            </div>
-
-            ${
-              s.ledgerSolved
-                ? `<div class="well" style="padding:10px 14px;">
-                    <strong style="color:var(--teal);">Recovered from Mantel Clock Box:</strong><br/>
-                    • <strong>Empty Foxglove Vial</strong> engraved <strong>"J.C."</strong> <em>(proves Dr. Croft &amp; Mantel Clock!)</em><br/>
-                    • <strong>Clock Tag:</strong> <strong style="color:var(--amber);">"${escapeHtml(mission.study.clockTag)}"</strong>
-                  </div>`
-                : ''
-            }
-
-            <div class="panel-box" style="margin:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>Mantel Clock Box (4-Digit Padlock)</h3>
-                <span class="chip ${s.ledgerSolved ? 'chip-teal' : 'chip-amber'}">${s.ledgerSolved ? 'UNLOCKED' : 'LOCKED'}</span>
-              </div>
-              ${renderBrassDialBank({
-                values: s.ledgerDials,
-                stepAction: 'STUDY_LEDGER_STEP',
-                formId: 'mw-ledger-form',
-                inputId: 'mw-ledger-input',
-                placeholder: 'Enter 4-digit account #',
-                maxLen: 4,
-                solved: s.ledgerSolved,
-                submitLabel: 'Unlock Mantel Box',
-                solvedLabel: 'Mantel Box Opened',
-              })}
             </div>
           </div>
         `,
@@ -799,50 +684,35 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
         html: `
           <div class="panel-stack">
             <div class="panel-split">
-              <div class="mw-clock-wrap">
+              <div class="well" style="display:flex; flex-direction:column; align-items:center; gap:10px;">
                 ${renderAnalogClockSvg(s.mantelHour, s.mantelMinute, '#2ec4b6', 'Study Mantel Clock')}
-                <div class="mw-clock-readout mono">${formatClock(s.mantelHour, s.mantelMinute)}</div>
+                <div class="mono" style="font-size:24px; font-weight:700; color:var(--teal);">${formatClock(s.mantelHour, s.mantelMinute)}</div>
               </div>
-
-              <div class="panel-box" style="margin:0; justify-content:space-between;">
-                <div>
-                  <h3>Calculate the Mantel Clock Face</h3>
-                  <ul class="clue-bullet-list" style="margin-top:8px;">
-                    <li><strong>Butler's Log (Room 3):</strong> Killer left the Study at <strong>${escapeHtml(mission.study.butlerTime)}</strong> (accurate hallway clock).</li>
-                    <li>
-                      <strong>Clock Tag (Room 4A):</strong>
-                      ${
-                        s.ledgerSolved
-                          ? `<strong style="color:var(--amber);">"${escapeHtml(mission.study.clockTag)}"</strong>`
-                          : '<span style="color:var(--text-muted);">Open the Mantel Clock Box (4A) first</span>'
-                      }
-                    </li>
-                  </ul>
-                  <p class="dossier-note" style="margin-top:8px;">
-                    If a clock runs 5 minutes <strong>FAST</strong>, what time does its face show at 11:15 PM?
-                  </p>
-                </div>
-
+              <div class="well mw-lock-well">
+                <div class="mw-brass-plaque">FAST MANTEL CLOCK</div>
+                <p class="dossier-note">
+                  Combine the <strong>Butler’s Log (${escapeHtml(mission.study.butlerTime)})</strong> and the <strong>Clock Tag (${escapeHtml(mission.study.clockTag)})</strong> to set the hands.
+                </p>
                 <div class="mw-clock-controls">
-                  <div class="mw-ctrl-pair">
-                    <span class="config-label">Hour</span>
-                    <div class="mw-btn-row">
-                      <button type="button" class="btn btn-sm" data-mw-clock="STUDY_CLOCK_ADJUST" data-mw-field="hour" data-mw-delta="-1" ${s.clockSolved ? 'disabled' : ''}>−1h</button>
-                      <button type="button" class="btn btn-sm" data-mw-clock="STUDY_CLOCK_ADJUST" data-mw-field="hour" data-mw-delta="1" ${s.clockSolved ? 'disabled' : ''}>+1h</button>
-                    </div>
-                  </div>
-                  <div class="mw-ctrl-pair">
-                    <span class="config-label">Minutes</span>
-                    <div class="mw-btn-row">
-                      <button type="button" class="btn btn-sm" data-mw-clock="STUDY_CLOCK_ADJUST" data-mw-field="minute" data-mw-delta="-5" ${s.clockSolved ? 'disabled' : ''}>−5m</button>
-                      <button type="button" class="btn btn-sm" data-mw-clock="STUDY_CLOCK_ADJUST" data-mw-field="minute" data-mw-delta="5" ${s.clockSolved ? 'disabled' : ''}>+5m</button>
-                    </div>
-                  </div>
+                  <button type="button" class="btn btn-sm" data-mw-clock="study" data-field="hour" data-delta="-1" ${s.mantelClockSet ? 'disabled' : ''}>−1 Hr</button>
+                  <button type="button" class="btn btn-sm" data-mw-clock="study" data-field="hour" data-delta="1" ${s.mantelClockSet ? 'disabled' : ''}>+1 Hr</button>
+                  <button type="button" class="btn btn-sm" data-mw-clock="study" data-field="minute" data-delta="-5" ${s.mantelClockSet ? 'disabled' : ''}>−5 Min</button>
+                  <button type="button" class="btn btn-sm" data-mw-clock="study" data-field="minute" data-delta="5" ${s.mantelClockSet ? 'disabled' : ''}>+5 Min</button>
                 </div>
-
-                <button type="button" class="btn btn-primary" id="mw-study-clock-submit" ${s.clockSolved ? 'disabled' : ''}>
-                  ${s.clockSolved ? 'Hidden Safe Revealed!' : 'Set Mantel Clock'}
+                <button type="button" class="btn btn-primary" id="mw-study-clock-submit" ${s.mantelClockSet ? 'disabled' : ''}>
+                  ${s.mantelClockSet ? '11:20 Set — Catch Released!' : 'Set Mantel Clock'}
                 </button>
+                ${
+                  s.mantelClockSet
+                    ? `<div class="mw-reward-banner">
+                        ${
+                          s.clockSolved
+                            ? '<strong>Wall Sconce Lever Pulled!</strong> The concealed mahogany panel slid open — head to the Final Testament Safe!'
+                            : '<strong>Click!</strong> A brass catch released on the <strong>North Wall Sconce</strong>! Walk over and press <strong>[E]</strong> to pull it down like a lever.'
+                        }
+                      </div>`
+                    : ''
+                }
               </div>
             </div>
           </div>
@@ -854,55 +724,56 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
       const s = roomState.study;
       if (!s.clockSolved) {
         return {
-          title: 'Room 4C — Concealed Wall Panel',
+          title: 'Room 4C — Concealed Mahogany Wall Panel',
           html: `
             <div class="panel-stack">
-              <div class="well" style="padding:18px; text-align:center;">
-                <h3 style="margin-bottom:8px;">The Final Testament Safe is Hidden</h3>
-                <p class="dossier-note">
-                  Solve <strong>the Fast Mantel Clock (4B)</strong> on the East desk to pop open the hidden mahogany wall panel and reveal the safe &amp; Decoder Card!
-                </p>
+              <div class="well">
+                <p>A heavy mahogany wall panel conceals something metallic behind it. Set the <strong>Fast Mantel Clock (4B)</strong> and pull the <strong>North Wall Sconce lever</strong> to slide this panel open!</p>
               </div>
             </div>
           `,
         };
       }
-
       return {
-        title: 'Room 4C — Final Testament Safe',
+        title: 'Room 4C — The Final Testament Safe',
         html: `
           <div class="panel-stack">
-            <div class="well panel-telemetry-readout">
-              <div><span class="readout-cell-label">Entered Safe Code</span><span class="readout-cell-val mono" style="color:var(--amber); letter-spacing:0.2em;">${s.safeDigits.join(' ')}</span></div>
-              <div><span class="readout-cell-label">Status</span><span class="readout-cell-val">${s.safeSolved ? 'ESCAPED!' : 'SEALED'}</span></div>
-            </div>
-
+            <p class="dossier-note">
+              Set the 4 brass <strong>Verdict Tumblers</strong> to prove the case, then spin the heavy brass safe wheel to swing open the 3D steel door and grab the Signed Will!
+            </p>
             <div class="mw-safe-grid">
               ${mission.study.safeColumns
                 .map(
                   (col) => `
                 <div class="mw-safe-col">
-                  <div class="mw-safe-col-title">${escapeHtml(col.label)}</div>
+                  <div class="mw-safe-col-head">${escapeHtml(col.label)}</div>
                   ${col.options
                     .map((opt) => {
                       const active = s.safeDigits[col.index] === opt.digit;
                       return `
-                        <button type="button" class="mw-safe-opt ${active ? 'active' : ''}" data-mw-safe-col="${col.index}" data-mw-safe-digit="${opt.digit}" ${s.safeSolved ? 'disabled' : ''}>
-                          <span class="mono">${opt.digit}</span>
-                          <span>${escapeHtml(opt.label)}</span>
-                        </button>`;
+                      <button
+                        type="button"
+                        class="mw-safe-opt ${active ? 'active' : ''}"
+                        data-mw-safe-col="${col.index}"
+                        data-mw-safe-digit="${opt.digit}"
+                        ${s.safeDoorOpen ? 'disabled' : ''}
+                      >
+                        <span class="mono">${opt.digit}</span> ${escapeHtml(opt.label)}
+                      </button>`;
                     })
                     .join('')}
                 </div>`,
                 )
                 .join('')}
             </div>
-
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-              <span class="dossier-note">Enter the 4 proven answers from your investigation to recover the Signed Will &amp; Exit Key.</span>
-              <button type="button" class="btn btn-primary" id="mw-safe-submit" ${s.safeSolved ? 'disabled' : ''}>
-                ${s.safeSolved ? 'Will Recovered!' : 'Unlock Final Testament Safe'}
-              </button>
+            <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
+              ${
+                s.safeDoorOpen && !s.safeSolved
+                  ? `<button type="button" class="btn btn-teal" id="mw-study-grab-will">Grab Signed Will &amp; Exit Key (Escape!)</button>`
+                  : `<button type="button" class="btn btn-primary" id="mw-study-safe-submit" ${s.safeSolved ? 'disabled' : ''}>
+                      ${s.safeSolved ? 'Signed Will Recovered — Case Closed!' : `Spin Brass Safe Wheel (${s.safeDigits.join('')})`}
+                    </button>`
+              }
             </div>
           </div>
         `,
@@ -910,13 +781,15 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
     }
 
     default:
-      return { title: 'Vance Manor', html: '<p class="dossier-note">Nothing unusual here.</p>' };
+      return {
+        title: 'Vance Manor Inspection',
+        html: `<p class="dossier-note">Inspecting ${escapeHtml(hotspotId)}.</p>`,
+      };
   }
 }
 
-export function bindMidnightWillPanelEvents(root, { dispatchRoomAction }) {
-  // Brass dial up/down buttons
-  root.querySelectorAll('[data-mw-step]').forEach((btn) => {
+export function bindMidnightWillPanelEvents(container, { dispatchRoomAction }) {
+  container.querySelectorAll('[data-mw-step]').forEach((btn) => {
     btn.addEventListener('click', () => {
       dispatchRoomAction({
         type: btn.getAttribute('data-mw-step'),
@@ -926,125 +799,97 @@ export function bindMidnightWillPanelEvents(root, { dispatchRoomAction }) {
     });
   });
 
-  // Quick-entry code forms
-  const forms = [
-    { id: '#mw-seating-form', input: '#mw-seating-input', type: 'FOYER_SEATING_SUBMIT' },
-    { id: '#mw-cryptex-form', input: '#mw-cryptex-input', type: 'FOYER_CRYPTEX_SUBMIT' },
-    { id: '#mw-scale-form', input: '#mw-scale-input', type: 'CONS_SCALE_SUBMIT' },
-    { id: '#mw-blueprint-form', input: '#mw-blueprint-input', type: 'CONS_BLUEPRINT_SUBMIT' },
-    { id: '#mw-alibi-form', input: '#mw-alibi-input', type: 'LIB_ALIBI_SUBMIT' },
-    { id: '#mw-tox-form', input: '#mw-tox-input', type: 'LIB_TOX_SUBMIT' },
-    { id: '#mw-ledger-form', input: '#mw-ledger-input', type: 'STUDY_LEDGER_SUBMIT' },
-  ];
-
-  for (const cfg of forms) {
-    root.querySelector(cfg.id)?.addEventListener('submit', (e) => {
+  const bindCodeForm = (formId, inputId, actionType) => {
+    container.querySelector(`#${formId}`)?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const raw = root.querySelector(cfg.input)?.value?.trim();
-      dispatchRoomAction({ type: cfg.type, ...(raw ? { code: raw } : {}) });
+      const raw = container.querySelector(`#${inputId}`)?.value?.trim();
+      dispatchRoomAction(raw ? { type: actionType, code: raw } : { type: actionType });
     });
-  }
+  };
 
-  // Room 1C Clock
-  root.querySelector('#mw-unlock-pendulum-btn')?.addEventListener('click', () => {
+  bindCodeForm('mw-foyer-seating-form', 'mw-foyer-seating-input', 'FOYER_SEATING_SUBMIT');
+  bindCodeForm('mw-foyer-cryptex-form', 'mw-foyer-cryptex-input', 'FOYER_CRYPTEX_SUBMIT');
+  bindCodeForm('mw-cons-scale-form', 'mw-cons-scale-input', 'CONS_SCALE_SUBMIT');
+  bindCodeForm('mw-lib-tox-form', 'mw-lib-tox-input', 'LIB_TOX_SUBMIT');
+  bindCodeForm('mw-study-ledger-form', 'mw-study-ledger-input', 'STUDY_LEDGER_SUBMIT');
+
+  container.querySelector('#mw-unlock-pendulum')?.addEventListener('click', () => {
     dispatchRoomAction({ type: 'FOYER_UNLOCK_PENDULUM' });
   });
-  root.querySelectorAll('[data-mw-clock]').forEach((btn) => {
+
+  container.querySelectorAll('[data-mw-clock]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const which = btn.getAttribute('data-mw-clock');
       dispatchRoomAction({
-        type: btn.getAttribute('data-mw-clock'),
-        field: btn.getAttribute('data-mw-field'),
-        delta: Number(btn.getAttribute('data-mw-delta')),
+        type: which === 'study' ? 'STUDY_CLOCK_ADJUST' : 'FOYER_CLOCK_ADJUST',
+        field: btn.getAttribute('data-field'),
+        delta: Number(btn.getAttribute('data-delta')),
       });
     });
   });
-  root.querySelector('#mw-foyer-clock-submit')?.addEventListener('click', () => {
+
+  container.querySelector('#mw-foyer-clock-submit')?.addEventListener('click', () => {
     dispatchRoomAction({ type: 'FOYER_CLOCK_SUBMIT' });
   });
 
-  // Room 2A Scale Jars
-  root.querySelectorAll('[data-mw-jar]').forEach((btn) => {
+  container.querySelectorAll('[data-mw-mirror]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      dispatchRoomAction({ type: 'CONS_WEIGH_JAR', jarId: btn.getAttribute('data-mw-jar') });
+      dispatchRoomAction({
+        type: 'CONS_MIRROR_ROTATE',
+        mirrorId: btn.getAttribute('data-mw-mirror'),
+        delta: 1,
+      });
     });
   });
 
-  // Room 2B Red-Filter Blueprint + Draggable Ruby Lens
-  root.querySelector('#mw-toggle-red-filter')?.addEventListener('click', () => {
-    dispatchRoomAction({ type: 'CONS_TOGGLE_RED_FILTER' });
-  });
-  const bpStage = root.querySelector('#mw-blueprint-stage');
-  const rubyLens = root.querySelector('#mw-ruby-lens');
-  if (bpStage && rubyLens) {
-    const moveLens = (clientX, clientY) => {
-      const rect = bpStage.getBoundingClientRect();
-      const x = Math.max(20, Math.min(rect.width - 20, clientX - rect.left));
-      const y = Math.max(20, Math.min(rect.height - 20, clientY - rect.top));
-      rubyLens.style.left = `${x}px`;
-      rubyLens.style.top = `${y}px`;
-      rubyLens.classList.add('active');
-    };
-    bpStage.addEventListener('pointerdown', (e) => {
-      if (bpStage.getAttribute('data-filter-on') === '1') return;
-      moveLens(e.clientX, e.clientY);
-    });
-    bpStage.addEventListener('pointermove', (e) => {
-      if (bpStage.getAttribute('data-filter-on') === '1') return;
-      if (e.buttons === 1 || e.pointerType === 'mouse') {
-        moveLens(e.clientX, e.clientY);
-      }
-    });
-    bpStage.addEventListener('pointerleave', () => {
-      rubyLens.classList.remove('active');
-    });
-  }
-
-  // Room 2C Valves
-  root.querySelectorAll('[data-mw-valve]').forEach((btn) => {
+  container.querySelectorAll('[data-mw-valve]').forEach((btn) => {
     btn.addEventListener('click', () => {
       dispatchRoomAction({
         type: 'CONS_VALVE_STEP',
         dir: btn.getAttribute('data-mw-valve'),
-        delta: Number(btn.getAttribute('data-mw-delta')),
+        delta: Number(btn.getAttribute('data-delta')),
       });
     });
   });
-  root.querySelector('#mw-valves-submit')?.addEventListener('click', () => {
+
+  container.querySelector('#mw-cons-valve-submit')?.addEventListener('click', () => {
     dispatchRoomAction({ type: 'CONS_VALVE_SUBMIT' });
   });
 
-  // Room 3B Vials
-  root.querySelectorAll('[data-mw-vial]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      dispatchRoomAction({ type: 'LIB_INSPECT_VIAL', vialId: btn.getAttribute('data-mw-vial') });
+  container.querySelectorAll('[data-mw-pawn]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const roomId = sel.value;
+      if (!roomId) return;
+      dispatchRoomAction({
+        type: 'LIB_PLACE_PAWN',
+        suspectId: sel.getAttribute('data-mw-pawn'),
+        roomId,
+      });
     });
   });
 
-  // Room 3C Books
-  root.querySelectorAll('[data-mw-book]').forEach((btn) => {
+  container.querySelectorAll('[data-mw-book]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      dispatchRoomAction({ type: 'LIB_BOOK_PULL', bookId: btn.getAttribute('data-mw-book') });
+      dispatchRoomAction({
+        type: 'LIB_BOOK_PULL',
+        bookId: btn.getAttribute('data-mw-book'),
+      });
     });
   });
-  root.querySelector('#mw-books-reset')?.addEventListener('click', () => {
+
+  container.querySelector('#mw-lib-book-reset')?.addEventListener('click', () => {
     dispatchRoomAction({ type: 'LIB_BOOK_RESET' });
   });
-  root.querySelector('#mw-books-submit')?.addEventListener('click', () => {
-    dispatchRoomAction({ type: 'LIB_BOOK_SUBMIT' });
-  });
 
-  // Room 4A UV Flashlight
-  root.querySelector('#mw-toggle-uv')?.addEventListener('click', () => {
+  container.querySelector('#mw-study-uv-btn')?.addEventListener('click', () => {
     dispatchRoomAction({ type: 'STUDY_TOGGLE_UV' });
   });
 
-  // Room 4B Study Mantel Clock
-  root.querySelector('#mw-study-clock-submit')?.addEventListener('click', () => {
+  container.querySelector('#mw-study-clock-submit')?.addEventListener('click', () => {
     dispatchRoomAction({ type: 'STUDY_CLOCK_SUBMIT' });
   });
 
-  // Room 4C Final Testament Safe
-  root.querySelectorAll('[data-mw-safe-col]').forEach((btn) => {
+  container.querySelectorAll('[data-mw-safe-col]').forEach((btn) => {
     btn.addEventListener('click', () => {
       dispatchRoomAction({
         type: 'STUDY_SAFE_SET',
@@ -1053,7 +898,12 @@ export function bindMidnightWillPanelEvents(root, { dispatchRoomAction }) {
       });
     });
   });
-  root.querySelector('#mw-safe-submit')?.addEventListener('click', () => {
+
+  container.querySelector('#mw-study-safe-submit')?.addEventListener('click', () => {
     dispatchRoomAction({ type: 'STUDY_SAFE_SUBMIT' });
+  });
+
+  container.querySelector('#mw-study-grab-will')?.addEventListener('click', () => {
+    dispatchRoomAction({ type: 'STUDY_GRAB_WILL' });
   });
 }

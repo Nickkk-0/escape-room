@@ -58,9 +58,10 @@ export function renderMidnightWillDossier(_roleId, mission) {
       <div class="dossier-section">
         <h3>Field Reference</h3>
         <ul class="clue-bullet-list">
+          <li><strong>3D Controls:</strong> Press <code>[E]</code> to pick up, rotate, spin, pull, or inspect objects; <code>[U]</code> to toggle UV Flashlight; <code>[G]</code> to drop held item.</li>
           <li><strong>Roman Numerals:</strong> <code>I = 1</code>, <code>II = 2</code>, <code>III = 3</code>, <code>IV = 4</code>.</li>
           <li><strong>Inventory Formula:</strong> Missing Grams = Expected Weight − Actual Scale Weight.</li>
-          <li><strong>Optical Filter:</strong> Red cellophane hides red distractor ink so blue letters pop cleanly.</li>
+          <li><strong>Moonlight Mirrors:</strong> Rotate standing brass mirrors in 45° clicks to bounce the live 3D beam onto the Moonflower bud.</li>
           <li><strong>Fast-Clock Rule:</strong> A clock running <em>5 min FAST</em> displays <code>True Time + 5 minutes</code>.</li>
           <li><strong>Evidence Chain:</strong> Keep the <em>UV Flashlight</em> (Room 1) and <em>Audit Fragment #1</em> (Room 2) for Room 4!</li>
         </ul>
