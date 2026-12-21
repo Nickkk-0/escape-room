@@ -254,11 +254,11 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
                     </li>
                     <li>
                       <strong>Hour Clue (1A):</strong>
-                      ${f.seatingSolved ? escapeHtml(mission.foyer.hourClue) : '<span style="color:var(--text-muted);">Pending Team 1</span>'}
+                      ${f.seatingSolved ? escapeHtml(mission.foyer.hourClue) : '<span style="color:var(--text-muted);">Solve Coat-Check Box (1A)</span>'}
                     </li>
                     <li>
                       <strong>Minute Clue (1B):</strong>
-                      ${f.portraitsSolved ? escapeHtml(mission.foyer.minuteClue) : '<span style="color:var(--text-muted);">Pending Team 2</span>'}
+                      ${f.portraitsSolved ? escapeHtml(mission.foyer.minuteClue) : '<span style="color:var(--text-muted);">Solve Suspect Portraits (1B)</span>'}
                     </li>
                   </ul>
                 </div>
@@ -470,11 +470,11 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
           <div class="panel-stack">
             <div class="panel-split">
               <div class="well" style="padding:10px 12px;">
-                <span class="readout-cell-label">Valve Chart Left (Team 1 · 2A)</span>
+                <span class="readout-cell-label">Valve Chart Left (2A)</span>
                 <strong>${c.scaleSolved ? escapeHtml(mission.conservatory.valveChartLeft) : 'Solve Poison Scale (2A)'}</strong>
               </div>
               <div class="well" style="padding:10px 12px;">
-                <span class="readout-cell-label">Valve Chart Right (Team 2 · 2B)</span>
+                <span class="readout-cell-label">Valve Chart Right (2B)</span>
                 <strong>${c.blueprintSolved ? escapeHtml(mission.conservatory.valveChartRight) : 'Solve Red-Filter Blueprint (2B)'}</strong>
               </div>
             </div>
@@ -610,7 +610,7 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
             <div class="well" style="padding:10px 14px;">
               <span class="readout-cell-label">Toxicology Card &amp; Coroner's Slip</span>
               <strong style="color:var(--amber);">"Clear, odorless, mimicked cardiac arrest"</strong>
-              ${!l.alibiSolved ? '<div class="dossier-note" style="margin-top:4px;">(Also confirmed on Team 1’s Coroner’s Slip inside the Apothecary Cabinet.)</div>' : ''}
+              ${!l.alibiSolved ? '<div class="dossier-note" style="margin-top:4px;">(Also confirmed on the Coroner’s Slip inside the Apothecary Cabinet.)</div>' : ''}
             </div>
 
             <div class="mw-vial-rack">
@@ -860,7 +860,7 @@ export function renderMidnightWillPanel(hotspotId, roomState, mission) {
               <div class="well" style="padding:18px; text-align:center;">
                 <h3 style="margin-bottom:8px;">The Final Testament Safe is Hidden</h3>
                 <p class="dossier-note">
-                  Solve <strong>Team 2’s Fast Mantel Clock (4B)</strong> on the East desk to pop open the hidden mahogany wall panel and reveal the safe &amp; Decoder Card!
+                  Solve <strong>the Fast Mantel Clock (4B)</strong> on the East desk to pop open the hidden mahogany wall panel and reveal the safe &amp; Decoder Card!
                 </p>
               </div>
             </div>

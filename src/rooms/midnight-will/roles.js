@@ -28,13 +28,12 @@ export function renderMidnightWillDossier(_roleId, mission) {
       <div class="dossier-section">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
           <h3 style="margin:0;">Investigation Overview</h3>
-          <span class="chip chip-amber">Player</span>
         </div>
         <p class="dossier-note">
           Clear all <strong>4 rooms (12 puzzles)</strong> within <strong>20 minutes</strong> to unlock Lord Arthur Vance’s Final Testament Safe by proving the <strong>Killer</strong>, <strong>Poison</strong>, <strong>Motive</strong>, and <strong>Hiding Place</strong>.
         </p>
         <p class="dossier-note" style="margin-top:6px;">
-          In each room, you can split into two groups to tackle <strong>Puzzle A</strong> and <strong>Puzzle B</strong> in parallel, then reunite for <strong>Puzzle C</strong> to unlock the next door.
+          Work together across <strong>Puzzle A</strong> and <strong>Puzzle B</strong> in each room, then solve <strong>Puzzle C</strong> to unlock the next door.
         </p>
       </div>
 

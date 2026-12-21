@@ -11,7 +11,7 @@ export const MANOR_ROOMS = [
     name: 'The Grand Foyer',
     color: '#e8a435',
     rgb: [0.91, 0.64, 0.21],
-    cue: 'Team 1 checks the Coat-Check Box while Team 2 decodes the Suspect Portraits — reunite at the Grandfather Clock.',
+    cue: 'Inspect the Coat-Check Box and the Suspect Portraits, then set the Grandfather Clock.',
     minX: -9,
     maxX: 9,
     minZ: -7,
@@ -24,7 +24,7 @@ export const MANOR_ROOMS = [
     name: 'The Glass Conservatory',
     color: '#34b876',
     rgb: [0.20, 0.72, 0.46],
-    cue: 'Team 1 weighs the 3 poison jars while Team 2 uses the Red Filter on the blueprint — reunite at the 4-Valve Terrarium.',
+    cue: 'Weigh the 3 poison jars and inspect the blueprint with the Red Filter, then set the 4-Valve Terrarium.',
     minX: -9,
     maxX: 9,
     minZ: -7,
@@ -37,7 +37,7 @@ export const MANOR_ROOMS = [
     name: 'The Library & Apothecary',
     color: '#4f8ff0',
     rgb: [0.31, 0.56, 0.94],
-    cue: 'Team 1 cross-checks suspect alibis while Team 2 inspects the 4 toxicology vials — reunite at the Secret Bookcase.',
+    cue: 'Cross-check suspect alibis and inspect the 4 toxicology vials, then unlock the Secret Bookcase.',
     minX: -9,
     maxX: 9,
     minZ: -7,
@@ -50,7 +50,7 @@ export const MANOR_ROOMS = [
     name: "Lord Vance's Study",
     color: '#d9534f',
     rgb: [0.85, 0.33, 0.31],
-    cue: 'Team 1 pieces the audit ledger with UV light while Team 2 sets the Fast Mantel Clock — reunite at the Final Testament Safe!',
+    cue: 'Piece together the audit ledger with UV light and set the Fast Mantel Clock, then open the Final Testament Safe!',
     minX: -9,
     maxX: 9,
     minZ: -7,
@@ -289,7 +289,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: -6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 1 · PUZZLE A',
+          title: 'PUZZLE 1A',
           text: roomState?.foyer?.seatingSolved ? 'SOLVED (372)' : 'Coat-Check Box',
           color: roomState?.foyer?.seatingSolved ? '#34b876' : '#e8a435',
         },
@@ -297,7 +297,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 2 · PUZZLE B',
+          title: 'PUZZLE 1B',
           text: roomState?.foyer?.portraitsSolved ? 'SOLVED (TIME)' : 'Suspect Portraits',
           color: roomState?.foyer?.portraitsSolved ? '#34b876' : '#2ec4b6',
         },
@@ -305,7 +305,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 0,
           y: 2.05,
           z: -4.2,
-          title: 'CONVERGE · PUZZLE C',
+          title: 'PUZZLE 1C',
           text: roomState?.foyer?.clockSolved ? 'UNLOCKED (11:30)' : 'Grandfather Clock',
           color: roomState?.foyer?.clockSolved ? '#34b876' : '#e8a435',
         },
@@ -318,7 +318,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: -6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 1 · PUZZLE A',
+          title: 'PUZZLE 2A',
           text: roomState?.conservatory?.scaleSolved ? 'SOLVED (485)' : 'Poison Scale',
           color: roomState?.conservatory?.scaleSolved ? '#34b876' : '#e8a435',
         },
@@ -326,7 +326,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 2 · PUZZLE B',
+          title: 'PUZZLE 2B',
           text: roomState?.conservatory?.blueprintSolved ? 'SOLVED (LEAF)' : 'Red-Filter Blueprint',
           color: roomState?.conservatory?.blueprintSolved ? '#34b876' : '#2ec4b6',
         },
@@ -334,7 +334,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 0,
           y: 2.0,
           z: -3.8,
-          title: 'CONVERGE · PUZZLE C',
+          title: 'PUZZLE 2C',
           text: roomState?.conservatory?.valvesSolved ? 'LIBRARY KEY DROPPED' : '4-Valve Terrarium',
           color: roomState?.conservatory?.valvesSolved ? '#34b876' : '#e8a435',
         },
@@ -347,7 +347,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: -6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 1 · PUZZLE A',
+          title: 'PUZZLE 3A',
           text: roomState?.library?.alibiSolved ? 'SOLVED (6209)' : 'Alibi Board',
           color: roomState?.library?.alibiSolved ? '#34b876' : '#e8a435',
         },
@@ -355,7 +355,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 2 · PUZZLE B',
+          title: 'PUZZLE 3B',
           text: roomState?.library?.toxicologySolved ? 'SOLVED (DIGI)' : 'Toxicology Vials',
           color: roomState?.library?.toxicologySolved ? '#34b876' : '#2ec4b6',
         },
@@ -363,7 +363,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 0,
           y: 2.0,
           z: -4.4,
-          title: 'CONVERGE · PUZZLE C',
+          title: 'PUZZLE 3C',
           text: roomState?.library?.bookcaseSolved ? 'PASSAGE OPEN' : 'Secret Bookcase',
           color: roomState?.library?.bookcaseSolved ? '#34b876' : '#4f8ff0',
         },
@@ -376,7 +376,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: -6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 1 · PUZZLE A',
+          title: 'PUZZLE 4A',
           text: roomState?.study?.ledgerSolved ? 'SOLVED (8841)' : 'Audit Ledger & UV Box',
           color: roomState?.study?.ledgerSolved ? '#34b876' : '#e8a435',
         },
@@ -384,7 +384,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 6.0,
           y: 2.0,
           z: -1.4,
-          title: 'TEAM 2 · PUZZLE B',
+          title: 'PUZZLE 4B',
           text: roomState?.study?.clockSolved ? 'SOLVED (11:20)' : 'Fast Mantel Clock',
           color: roomState?.study?.clockSolved ? '#34b876' : '#2ec4b6',
         },
@@ -392,7 +392,7 @@ export function getWallSigns(roomId, _mission, roomState) {
           x: 0,
           y: 2.0,
           z: -4.6,
-          title: 'CONVERGE · FINALE',
+          title: 'FINALE · 4C',
           text: roomState?.study?.safeSolved
             ? 'WILL RECOVERED!'
             : roomState?.study?.clockSolved
@@ -522,12 +522,12 @@ export function buildManorGeometryList(roomId, roomState, _mission, timeSec = 0)
 
   // Room-specific focal props & interactive stations
   if (id === 'foyer') {
-    // Team 1: Coat-Check Desk & Padlock Box
+    // Puzzle 1A: Coat-Check Desk & Padlock Box
     addDesk(-6.0, -1.4, Boolean(roomState?.foyer?.seatingSolved), brass);
     addBox(-6.0, 1.48, -1.4, 0.65, 0.42, 0.48, [0.45, 0.26, 0.14]);
     addBox(-6.0, 1.46, -1.14, 0.16, 0.18, 0.06, roomState?.foyer?.seatingSolved ? greenLamp : brass, { emissive: 0.65 });
 
-    // Team 2: Parlor Cryptex Table + 4 Suspect Portraits on East Wall
+    // Puzzle 1B: Parlor Cryptex Table + 4 Suspect Portraits on East Wall
     addDesk(6.0, -1.4, Boolean(roomState?.foyer?.portraitsSolved), [0.18, 0.76, 0.72]);
     [-3.6, -1.2, 1.2, 3.6].forEach((pz, i) => {
       addBox(8.78, 2.25, pz, 0.12, 1.5, 1.25, brass);
@@ -566,13 +566,13 @@ export function buildManorGeometryList(roomId, roomState, _mission, timeSec = 0)
       addCyl(px + 0.6, 1.38, -5.8, 0.22, 0.60, 0.22, [0.68, 0.42, 0.86], { emissive: 0.2 });
     });
 
-    // Team 1: Potting Bench & 3 Poison Jars
+    // Puzzle 2A: Potting Bench & 3 Poison Jars
     addDesk(-6.0, -1.4, Boolean(roomState?.conservatory?.scaleSolved), brass);
     addCyl(-6.6, 1.55, -1.4, 0.28, 0.48, 0.28, [0.62, 0.42, 0.88], { emissive: 0.3 });
     addCyl(-6.0, 1.55, -1.4, 0.28, 0.48, 0.28, [0.20, 0.72, 0.46], { emissive: 0.3 });
     addCyl(-5.4, 1.55, -1.4, 0.28, 0.48, 0.28, [0.88, 0.32, 0.32], { emissive: 0.3 });
 
-    // Team 2: Drafting Table & Red-Filter Blueprint
+    // Puzzle 2B: Drafting Table & Red-Filter Blueprint
     addDesk(6.0, -1.4, Boolean(roomState?.conservatory?.blueprintSolved), [0.18, 0.76, 0.72]);
     addBox(6.0, 1.32, -1.4, 1.2, 0.06, 0.72, [0.14, 0.34, 0.68], { emissive: 0.25 });
 
@@ -592,11 +592,11 @@ export function buildManorGeometryList(roomId, roomState, _mission, timeSec = 0)
       });
     });
   } else if (id === 'library') {
-    // Team 1: Alibi Corkboard & Apothecary Cabinet
+    // Puzzle 3A: Alibi Corkboard & Apothecary Cabinet
     addDesk(-6.0, -1.4, Boolean(roomState?.library?.alibiSolved), brass);
     addBox(-8.78, 2.35, -1.4, 0.12, 1.6, 2.8, [0.68, 0.50, 0.30]);
 
-    // Team 2: Toxicology Desk & 4 Colored Vials
+    // Puzzle 3B: Toxicology Desk & 4 Colored Vials
     addDesk(6.0, -1.4, Boolean(roomState?.library?.toxicologySolved), [0.31, 0.56, 0.94]);
     [
       { dx: -0.6, col: [0.24, 0.52, 0.95] },
@@ -624,7 +624,7 @@ export function buildManorGeometryList(roomId, roomState, _mission, timeSec = 0)
     addBox(-7.4, 0.55, -1.4, 0.45, 0.72, 1.3, [0.98, 0.46, 0.14], { emissive: flicker });
     addDesk(-6.0, -1.4, Boolean(roomState?.study?.ledgerSolved), brass);
 
-    // Team 2: Study Mantel Clock Table (East)
+    // Puzzle 4B: Study Mantel Clock Table (East)
     addDesk(6.0, -1.4, Boolean(roomState?.study?.clockSolved), [0.18, 0.76, 0.72]);
     addBox(6.0, 1.65, -1.4, 0.95, 0.78, 0.45, walnut);
     addCyl(6.0, 1.68, -1.14, 0.56, 0.10, 0.56, cream, { rotX: Math.PI / 2, emissive: 0.25 });
@@ -662,4 +662,260 @@ export const MANOR_WORLD_MAP = {
   getStandingFloorTrigger: () => null,
   getWallSigns,
   buildGeometryList: buildManorGeometryList,
+};
+
+// =========================================================
+// 3D WALKABLE WAITING ROOM (Separate from 4 playable rooms)
+// =========================================================
+export const WAITING_ROOM_META = {
+  id: 'waiting',
+  index: 0,
+  code: 'LOBBY',
+  name: 'Vance Manor — Waiting Room',
+  color: '#e8a435',
+  rgb: [0.91, 0.64, 0.21],
+  cue: 'Wait for friends to arrive, walk around, wave, or begin the investigation.',
+  minX: -9,
+  maxX: 9,
+  minZ: -7,
+  maxZ: 7,
+};
+
+export const WAITING_ROOM_INTERACTABLES = [
+  {
+    id: 'waiting-start',
+    roomId: 'waiting',
+    label: 'Begin Investigation',
+    promptText: '[E] Begin Investigation',
+    mobileLabel: 'Start',
+    x: 0,
+    y: 1.5,
+    z: -5.4,
+    radius: 2.8,
+  },
+];
+
+const WAITING_ROOM_SOLID_PROPS = [
+  { minX: -8.8, maxX: -7.1, minZ: -2.6, maxZ: 0.2 }, // West fireplace hearth
+  { minX: 6.5, maxX: 8.8, minZ: -2.6, maxZ: 1.0 },   // East refreshment table
+];
+
+function isWaitingPointWalkable(px, pz) {
+  if (
+    px < WAITING_ROOM_META.minX ||
+    px > WAITING_ROOM_META.maxX ||
+    pz < WAITING_ROOM_META.minZ ||
+    pz > WAITING_ROOM_META.maxZ
+  ) {
+    return false;
+  }
+  for (const prop of WAITING_ROOM_SOLID_PROPS) {
+    if (px >= prop.minX && px <= prop.maxX && pz >= prop.minZ && pz <= prop.maxZ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function canStandInWaiting(x, z, radius = 0.42) {
+  return (
+    isWaitingPointWalkable(x - radius, z - radius) &&
+    isWaitingPointWalkable(x + radius, z - radius) &&
+    isWaitingPointWalkable(x - radius, z + radius) &&
+    isWaitingPointWalkable(x + radius, z + radius)
+  );
+}
+
+function resolveWaitingMovement(_roomId, curX, curZ, nextX, nextZ) {
+  if (canStandInWaiting(nextX, nextZ)) return { x: nextX, z: nextZ };
+  if (canStandInWaiting(nextX, curZ)) return { x: nextX, z: curZ };
+  if (canStandInWaiting(curX, nextZ)) return { x: curX, z: nextZ };
+  return { x: curX, z: curZ };
+}
+
+function clampCameraToWaiting(_roomId, target, eye, margin = 0.55) {
+  const minX = WAITING_ROOM_META.minX + margin;
+  const maxX = WAITING_ROOM_META.maxX - margin;
+  const minZ = WAITING_ROOM_META.minZ + margin;
+  const maxZ = WAITING_ROOM_META.maxZ - margin;
+
+  const dx = eye[0] - target[0];
+  const dy = eye[1] - target[1];
+  const dz = eye[2] - target[2];
+
+  let t = 1.0;
+  if (dx > 0.0001 && eye[0] > maxX) t = Math.min(t, (maxX - target[0]) / dx);
+  if (dx < -0.0001 && eye[0] < minX) t = Math.min(t, (minX - target[0]) / dx);
+  if (dz > 0.0001 && eye[2] > maxZ) t = Math.min(t, (maxZ - target[2]) / dz);
+  if (dz < -0.0001 && eye[2] < minZ) t = Math.min(t, (minZ - target[2]) / dz);
+
+  t = Math.max(0.18, Math.min(1.0, t));
+
+  return [
+    Math.max(WAITING_ROOM_META.minX + 0.4, Math.min(WAITING_ROOM_META.maxX - 0.4, target[0] + dx * t)),
+    Math.max(0.9, target[1] + dy * t),
+    Math.max(WAITING_ROOM_META.minZ + 0.4, Math.min(WAITING_ROOM_META.maxZ - 0.4, target[2] + dz * t)),
+  ];
+}
+
+function getWaitingNearbyInteractable(_roomId, x, z) {
+  let closest = null;
+  let bestDist = Infinity;
+  for (const item of WAITING_ROOM_INTERACTABLES) {
+    const d = Math.hypot(x - item.x, z - item.z);
+    if (d <= item.radius && d < bestDist) {
+      bestDist = d;
+      closest = item;
+    }
+  }
+  return closest;
+}
+
+export function getWaitingRoomWallSigns() {
+  return [
+    {
+      x: 0,
+      y: 2.85,
+      z: -6.55,
+      title: 'VANCE MANOR ENTRANCE',
+      text: 'GATHER HERE TO BEGIN',
+      color: '#e8a435',
+    },
+    {
+      x: -7.0,
+      y: 2.25,
+      z: -1.2,
+      title: 'THE MIDNIGHT WILL',
+      text: '4 Rooms · 12 Puzzles',
+      color: '#e8a435',
+    },
+    {
+      x: 7.0,
+      y: 2.25,
+      z: -0.8,
+      title: 'WAITING PARLOR',
+      text: 'WASD Walk · Space Jump · F Wave',
+      color: '#2ec4b6',
+    },
+  ];
+}
+
+export function buildWaitingRoomGeometryList(_roomId, _roomState, _mission, timeSec = 0) {
+  const items = [];
+  const wallH = 4.2;
+
+  const brass = [0.85, 0.65, 0.28];
+  const darkWood = [0.26, 0.16, 0.10];
+  const walnut = [0.36, 0.22, 0.13];
+  const burgundy = [0.46, 0.12, 0.15];
+  const cream = [0.88, 0.83, 0.72];
+  const amberGlow = [0.96, 0.72, 0.30];
+
+  const addBox = (cx, cy, cz, sx, sy, sz, color, extra = {}) => {
+    items.push({ shape: 'box', pos: [cx, cy, cz], scale: [sx, sy, sz], color, ...extra });
+  };
+  const addCyl = (cx, cy, cz, sx, sy, sz, color, extra = {}) => {
+    items.push({ shape: 'cyl', pos: [cx, cy, cz], scale: [sx, sy, sz], color, ...extra });
+  };
+  const addWallSeg = (x1, x2, z1, z2, h = wallH, yBase = 0, color = [0.76, 0.70, 0.60], tex = 'wainscot') => {
+    const sx = Math.max(0.28, Math.abs(x2 - x1));
+    const sz = Math.max(0.28, Math.abs(z2 - z1));
+    addBox((x1 + x2) / 2, yBase + h / 2, (z1 + z2) / 2, sx, h, sz, color, { texture: tex });
+  };
+  const addSconce = (x, y, z) => {
+    addBox(x, y, z, 0.16, 0.28, 0.16, brass);
+    addBox(x, y + 0.18, z, 0.18, 0.20, 0.18, amberGlow, { emissive: 0.78 });
+  };
+
+  // Checkered marble floor & burgundy/brass central runner leading to the Manor Entrance
+  addBox(0, -0.1, 0, 18.0, 0.2, 14.0, [0.92, 0.89, 0.84], { texture: 'marble' });
+  addBox(0, 0.015, -0.2, 3.8, 0.03, 12.6, burgundy);
+  addBox(-1.82, 0.02, -0.2, 0.12, 0.03, 12.6, brass);
+  addBox(1.82, 0.02, -0.2, 0.12, 0.03, 12.6, brass);
+
+  // Walnut-wainscoted perimeter walls + warm sconces
+  addWallSeg(-9.15, -8.85, -7, 7);
+  addWallSeg(8.85, 9.15, -7, 7);
+  addWallSeg(-9, 9, 6.85, 7.15);
+  addWallSeg(-9, -2.2, -7.15, -6.85);
+  addWallSeg(2.2, 9, -7.15, -6.85);
+  addWallSeg(-2.2, 2.2, -7.15, -6.85, 0.75, 3.45, darkWood, 'tile');
+
+  addSconce(-8.7, 2.5, -3.5);
+  addSconce(-8.7, 2.5, 2.8);
+  addSconce(8.7, 2.5, -3.5);
+  addSconce(8.7, 2.5, 2.8);
+  addSconce(-4.4, 2.5, -6.7);
+  addSconce(4.4, 2.5, -6.7);
+
+  // North Grand Manor Entrance double doors + flanking pilasters + amber transom + welcome mat
+  addBox(-1.05, 1.72, -6.96, 2.02, 3.44, 0.26, darkWood, { texture: 'wainscot' });
+  addBox(1.05, 1.72, -6.96, 2.02, 3.44, 0.26, darkWood, { texture: 'wainscot' });
+  addBox(-0.18, 1.45, -6.78, 0.12, 0.28, 0.10, brass, { emissive: 0.45 });
+  addBox(0.18, 1.45, -6.78, 0.12, 0.28, 0.10, brass, { emissive: 0.45 });
+  addBox(-2.55, 2.0, -6.65, 0.56, 4.0, 0.52, walnut);
+  addBox(2.55, 2.0, -6.65, 0.56, 4.0, 0.52, walnut);
+  addBox(0, 3.32, -6.72, 3.6, 0.34, 0.18, amberGlow, { emissive: 0.65 });
+  // Brass welcome mat & glowing threshold prompt marker
+  addBox(0, 0.03, -5.4, 3.2, 0.04, 1.4, [0.22, 0.15, 0.11]);
+  addBox(0, 0.05, -5.4, 2.8, 0.03, 0.12, amberGlow, { emissive: 0.55 });
+  addCyl(-1.55, 0.55, -5.4, 0.26, 1.1, 0.26, brass);
+  addCyl(-1.55, 1.18, -5.4, 0.24, 0.22, 0.24, amberGlow, { emissive: 0.72 });
+  addCyl(1.55, 0.55, -5.4, 0.26, 1.1, 0.26, brass);
+  addCyl(1.55, 1.18, -5.4, 0.24, 0.22, 0.24, amberGlow, { emissive: 0.72 });
+
+  // West Fireplace Lounge with flickering embers & flanking velvet benches
+  addBox(-8.0, 1.25, -1.2, 1.5, 2.5, 2.6, [0.32, 0.30, 0.30]);
+  addBox(-7.85, 2.58, -1.2, 1.72, 0.22, 2.9, walnut);
+  const flicker = 0.65 + Math.sin(timeSec * 8.5) * 0.22;
+  addBox(-7.22, 0.58, -1.2, 0.42, 0.74, 1.35, [0.98, 0.46, 0.14], { emissive: flicker });
+  // Flanking burgundy velvet benches
+  [-4.2, 2.0].forEach((bz) => {
+    addBox(-7.2, 0.32, bz, 0.9, 0.24, 2.0, walnut);
+    addBox(-7.2, 0.52, bz, 0.86, 0.18, 1.92, burgundy);
+    addBox(-7.58, 0.78, bz, 0.18, 0.56, 1.92, burgundy);
+  });
+
+  // East Refreshment Sideboard + Brass Candelabra + 3 Framed Estate Paintings
+  addBox(7.65, 0.58, -0.8, 1.65, 1.16, 3.2, walnut);
+  addBox(7.65, 1.20, -0.8, 1.82, 0.10, 3.4, darkWood);
+  // Brass candelabra
+  addCyl(7.65, 1.48, -0.8, 0.18, 0.52, 0.18, brass);
+  addBox(7.65, 1.72, -0.8, 0.14, 0.08, 0.86, brass);
+  [-0.36, 0, 0.36].forEach((dz) => {
+    addCyl(7.65, 1.92, -0.8 + dz, 0.09, 0.30, 0.09, cream);
+    addBox(7.65, 2.12, -0.8 + dz, 0.11, 0.14, 0.11, amberGlow, { emissive: 0.82 });
+  });
+  // Framed paintings on East wall
+  [-3.4, -0.8, 1.8].forEach((pz, i) => {
+    addBox(8.78, 2.45, pz, 0.12, 1.45, 1.22, brass);
+    const tone = [
+      [0.36, 0.24, 0.20],
+      [0.20, 0.34, 0.32],
+      [0.28, 0.22, 0.36],
+    ][i];
+    addBox(8.70, 2.45, pz, 0.08, 1.18, 0.96, tone);
+  });
+
+  return items;
+}
+
+export const WAITING_ROOM_WORLD_MAP = {
+  theme: 'manor',
+  rooms: [WAITING_ROOM_META],
+  interactables: WAITING_ROOM_INTERACTABLES,
+  launchPads: [],
+  getRoomMeta: () => WAITING_ROOM_META,
+  getNextRoomId: () => null,
+  getPrevRoomId: () => null,
+  isRoomSolved: () => false,
+  isRoomUnlocked: (_roomState, roomId) => roomId === 'waiting',
+  getSpawnPositionForPlayer,
+  clampCameraToRoom: clampCameraToWaiting,
+  resolvePlayerMovement: resolveWaitingMovement,
+  getNearbyInteractable: getWaitingNearbyInteractable,
+  getExitTrigger: () => null,
+  getStandingFloorTrigger: () => null,
+  getWallSigns: getWaitingRoomWallSigns,
+  buildGeometryList: buildWaitingRoomGeometryList,
 };

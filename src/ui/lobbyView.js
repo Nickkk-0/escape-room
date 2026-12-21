@@ -59,7 +59,7 @@ export function renderLobbyView(
               : `
             <div class="plate invite-card">
               <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h2>Invite Your Team</h2>
+                <h2>Invite Players</h2>
                 <span class="chip chip-amber">WebRTC P2P</span>
               </div>
               <div class="well room-code-display">
@@ -199,9 +199,15 @@ export function renderLobbyView(
                     <div class="well roster-item">
                       <div>
                         <div class="roster-item-name">${escapeHtml(p.name)}${p.id === myId ? ' (You)' : ''}</div>
-                        <div class="roster-item-role">${escapeHtml(roleObj ? roleObj.name : 'Player')}</div>
+                        ${hasRoles ? `<div class="roster-item-role">${escapeHtml(roleObj ? roleObj.name : 'Player')}</div>` : ''}
                       </div>
-                      <span class="chip ${p.isHost ? 'chip-amber' : 'chip-teal'}">${p.isHost ? 'Host' : 'Player'}</span>
+                      ${
+                        hasRoles
+                          ? `<span class="chip ${p.isHost ? 'chip-amber' : 'chip-teal'}">${p.isHost ? 'Host' : 'Player'}</span>`
+                          : p.isHost
+                            ? `<span class="chip chip-amber">Host</span>`
+                            : ''
+                      }
                     </div>`;
                 })
                 .join('')}

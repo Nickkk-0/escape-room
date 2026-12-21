@@ -109,8 +109,9 @@ export function canAccessSector(roomState, sectorId) {
   return isRoomUnlocked(roomState, sectorId);
 }
 
-export function reduceMidnightWillAction(roomState, action, mission, _context = {}) {
+export function reduceMidnightWillAction(roomState, action, mission, context = {}) {
   const next = structuredClone(roomState);
+  const actor = context?.playerName || 'A player';
 
   switch (action.type) {
     // =====================================================
@@ -148,7 +149,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           roomState: next,
           sound: 'success',
           sectorId: 'foyer',
-          logs: ['Team 1 unlocked the Coat-Check Box (372)! Found UV Flashlight + Hour Clue (11).'],
+          logs: [`${actor} unlocked the Coat-Check Box (372)! Found UV Flashlight + Hour Clue (11).`],
           toast: { tone: 'teal', text: 'Coat-Check Box opened! UV Flashlight & Hour Clue (11) recovered.' },
         };
       }
@@ -192,7 +193,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           roomState: next,
           sound: 'success',
           sectorId: 'foyer',
-          logs: ['Team 2 solved the Parlor Cryptex (TIME)! Found Pendulum Key + Minute Clue (30).'],
+          logs: [`${actor} solved the Parlor Cryptex (TIME)! Found Pendulum Key + Minute Clue (30).`],
           toast: { tone: 'teal', text: 'Cryptex unlocked! Pendulum Key & Minute Clue (30) recovered.' },
         };
       }
@@ -210,7 +211,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
         return {
           roomState: next,
           sound: 'error',
-          toast: { tone: 'crimson', text: 'Need the Pendulum Key from Team 2’s Parlor Cryptex (Suspect Portraits)!' },
+          toast: { tone: 'crimson', text: 'Need the Pendulum Key from the Parlor Cryptex (Suspect Portraits)!' },
         };
       }
       next.foyer.pendulumUnlocked = true;
@@ -269,7 +270,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'The latch holds fast. Combine Team 1’s Hour Clue and Team 2’s Minute Clue!' },
+        toast: { tone: 'crimson', text: 'The latch holds fast. Combine the Hour Clue (1A) and Minute Clue (1B)!' },
       };
     }
 
@@ -316,7 +317,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           roomState: next,
           sound: 'success',
           sectorId: 'conservatory',
-          logs: ['Team 1 opened the Greenhouse Tool Box (485)! Found Valve Chart Left (N=3, E=1) & Audit Fragment #1.'],
+          logs: [`${actor} opened the Greenhouse Tool Box (485)! Found Valve Chart Left (N=3, E=1) & Audit Fragment #1.`],
           toast: { tone: 'teal', text: 'Tool Box opened! Valve Chart Left & Torn Audit Fragment #1 saved.' },
         };
       }
@@ -365,7 +366,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           roomState: next,
           sound: 'success',
           sectorId: 'conservatory',
-          logs: ["Team 2 unlocked Gardener's Lockbox (LEAF)! Lady Evelyn cleared + Valve Chart Right (S=4, W=2)."],
+          logs: [`${actor} unlocked Gardener's Lockbox (LEAF)! Lady Evelyn cleared + Valve Chart Right (S=4, W=2).`],
           toast: { tone: 'teal', text: "Lockbox opened! Gardener's Note & Valve Chart Right recovered." },
         };
       }
@@ -415,7 +416,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
         roomState: next,
         sound: 'error',
         wrongAttempt: true,
-        toast: { tone: 'crimson', text: 'Water pressure mismatch! Combine North/East (Team 1) & South/West (Team 2).' },
+        toast: { tone: 'crimson', text: 'Water pressure mismatch! Combine North/East (2A) & South/West (2B).' },
       };
     }
 
@@ -456,7 +457,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           roomState: next,
           sound: 'success',
           sectorId: 'library',
-          logs: ['Team 1 opened the Apothecary Cabinet (6209)! Found Book Sequence Part 1 & Coroner’s Slip.'],
+          logs: [`${actor} opened the Apothecary Cabinet (6209)! Found Book Sequence Part 1 & Coroner’s Slip.`],
           toast: { tone: 'teal', text: 'Apothecary Cabinet unlocked! Book Part 1 & Coroner’s Slip saved.' },
         };
       }
@@ -506,7 +507,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           roomState: next,
           sound: 'success',
           sectorId: 'library',
-          logs: ['Team 2 unlocked the Desk Drawer (DIGI)! Poison confirmed: Foxglove. Found Book Part 2.'],
+          logs: [`${actor} unlocked the Desk Drawer (DIGI)! Poison confirmed: Foxglove. Found Book Part 2.`],
           toast: { tone: 'teal', text: 'Desk Drawer opened! Foxglove confirmed & Book Part 2 saved.' },
         };
       }
@@ -620,7 +621,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           roomState: next,
           sound: 'success',
           sectorId: 'study',
-          logs: ['Team 1 opened the Mantel Clock Box (8841)! Found Empty Foxglove Vial (J.C.) & Clock Tag ("Runs 5 min FAST").'],
+          logs: [`${actor} opened the Mantel Clock Box (8841)! Found Empty Foxglove Vial (J.C.) & Clock Tag ("Runs 5 min FAST").`],
           toast: { tone: 'teal', text: 'Mantel Box opened! Vial (J.C.) & Clock Tag ("5 min FAST") found.' },
         };
       }
@@ -662,7 +663,7 @@ export function reduceMidnightWillAction(roomState, action, mission, _context = 
           sound: 'success',
           sectorId: 'study',
           logs: ['The wall panel slides away! The Final Testament Safe & Decoder Card are now revealed!'],
-          toast: { tone: 'teal', text: 'Hidden panel opened! Converge at the Final Testament Safe!' },
+          toast: { tone: 'teal', text: 'Hidden panel opened! Head to the Final Testament Safe!' },
         };
       }
       return {
@@ -765,8 +766,8 @@ export function getMidnightWillHints(_mission, roomState) {
       title: '1C — Grandfather Clock',
       solved: Boolean(roomState?.foyer?.clockSolved),
       tiers: [
-        'Unlock the pendulum door using Team 2’s Pendulum Key first.',
-        'Combine Team 1’s Hour Clue (11) with Team 2’s Minute Clue (30).',
+        'Unlock the pendulum door using the Pendulum Key from Puzzle 1B first.',
+        'Combine the Hour Clue (11) from 1A with the Minute Clue (30) from 1B.',
         'Set the clock hands to 11:30 and press Set Clock.',
       ],
     },
@@ -801,7 +802,7 @@ export function getMidnightWillHints(_mission, roomState) {
       title: '2C — 4-Valve Terrarium',
       solved: Boolean(roomState?.conservatory?.valvesSolved),
       tiers: [
-        'Combine Team 1’s left chart half (North, East) with Team 2’s right chart half (South, West).',
+        'Combine the left chart half (North, East from 2A) with the right chart half (South, West from 2B).',
         'Set North to 3, East to 1, South to 4, and West to 2.',
         'Enter 3 – 1 – 4 – 2 to drop the Library Key.',
       ],

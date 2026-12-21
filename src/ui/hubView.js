@@ -17,12 +17,12 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
   const heroTitle = ui.heroTitle || 'Walk the Rooms. Share Clues. Escape Together.';
   const heroLead =
     ui.heroLead ||
-    'Host a room straight from your browser, share the room code or QR invite, and solve cooperative 3D puzzles with your team.';
+    'Host a room straight from your browser, share the room code or QR invite, and solve cooperative 3D puzzles with friends.';
   const hostBtnLabel = ui.hostBtnLabel || (featured ? `Host ${featured.metadata.title}` : 'Host Room');
   const soloBtnLabel = ui.soloBtnLabel || 'Play Solo Preview';
   const joinNameLabel = ui.joinNameLabel || 'Your Name';
-  const joinNamePlaceholder = ui.joinNamePlaceholder || 'e.g. DetectiveAlex';
-  const joinBtnLabel = ui.joinBtnLabel || 'Join Team';
+  const joinNamePlaceholder = ui.joinNamePlaceholder || 'e.g. Alex';
+  const joinBtnLabel = ui.joinBtnLabel || 'Join Room';
 
   root.innerHTML = `
     <div class="hub-page">
@@ -107,7 +107,7 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
 
                 <div class="well room-specs">
                   <div>
-                    <span class="spec-label">Team Size</span>
+                    <span class="spec-label">Players</span>
                     <span class="spec-value">${escapeHtml(room.metadata.playersLabel)}</span>
                   </div>
                   <div>
@@ -196,7 +196,7 @@ export function renderHubView(root, { prefillCode = '', defaultName = '', onHost
 
   const getCleanName = () => {
     const val = root.querySelector('#hub-player-name')?.value?.trim();
-    return val || ui.defaultPlayerName || 'Detective';
+    return val || ui.defaultPlayerName || 'Player';
   };
 
   if (featured) {

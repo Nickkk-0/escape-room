@@ -128,6 +128,8 @@ export function hexToRgb(hex) {
   return [r, g, b];
 }
 
+export const PLAYER_COAT_PALETTE = ['#e8a435', '#2ec4b6', '#5d9cec', '#d9534f', '#34b876', '#b37ce6'];
+
 export function getRoleColorHex(roleId, roles = []) {
   if (Array.isArray(roles)) {
     const matched = roles.find((r) => r.id === roleId);
@@ -136,13 +138,33 @@ export function getRoleColorHex(roleId, roles = []) {
   return getRoleSuitHex(roleId);
 }
 
+export function getAvatarAccentHex(pose, roles = []) {
+  if (Array.isArray(roles) && roles.length > 1) {
+    return getRoleColorHex(pose?.roleId, roles);
+  }
+  if (pose?.id) {
+    const str = String(pose.id);
+    let hash = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      hash ^= str.charCodeAt(i);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return PLAYER_COAT_PALETTE[hash % PLAYER_COAT_PALETTE.length];
+  }
+  return getRoleColorHex(pose?.roleId, roles);
+}
+
+export function getAvatarAccentRgb(pose, roles = []) {
+  return hexToRgb(getAvatarAccentHex(pose, roles));
+}
+
 export function getRoleColorRgb(roleId, roles = []) {
   return hexToRgb(getRoleColorHex(roleId, roles));
 }
 
 /**
  * Generates an array of draw items for a blocky Roblox-style Victorian investigator:
- * tailored trench coat, cream cravat, satchel, expressive face, and fedora hat with role band.
+ * tailored trench coat, cream cravat, satchel, expressive face, and fedora hat with accent band.
  */
 export function buildInvestigatorParts(pose, timeSec = 0, roles = []) {
   const {
@@ -156,7 +178,7 @@ export function buildInvestigatorParts(pose, timeSec = 0, roles = []) {
     roleId = 'player',
   } = pose;
 
-  const coatColor = getRoleColorRgb(roleId, roles);
+  const coatColor = getAvatarAccentRgb({ ...pose, roleId }, roles);
   const darkTrousers = [0.14, 0.14, 0.17];
   const polishedShoe = [0.09, 0.08, 0.09];
   const creamShirt = [0.94, 0.90, 0.80];

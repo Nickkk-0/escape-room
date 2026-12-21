@@ -3,7 +3,14 @@
  */
 
 import { registerRoom } from '../../core/registry.js';
-import { getRoomMeta, isRoomSolved, isRoomUnlocked, MANOR_ROOMS, MANOR_WORLD_MAP } from '../../engine3d/manorMap.js';
+import {
+  getRoomMeta,
+  isRoomSolved,
+  isRoomUnlocked,
+  MANOR_ROOMS,
+  MANOR_WORLD_MAP,
+  WAITING_ROOM_WORLD_MAP,
+} from '../../engine3d/manorMap.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { generateMidnightWillMission } from './generator.js';
 import { bindMidnightWillPanelEvents, renderMidnightWillPanel } from './panels.js';
@@ -20,6 +27,9 @@ export const midnightWillRoom = {
   id: 'midnight-will',
   available: true,
   isScripted: true,
+  use3DWaitingRoom: true,
+  skipLobbyInSolo: true,
+  waitingWorldMap: WAITING_ROOM_WORLD_MAP,
   defaultDurationMinutes: 20,
   durationOptions: [15, 20, 25, 30, 0],
   worldMap: MANOR_WORLD_MAP,
@@ -30,7 +40,7 @@ export const midnightWillRoom = {
     durationLabel: '20 Min Express',
     difficultyLabel: 'Murder Mystery',
     description:
-      'At 11:30 PM, Lord Arthur Vance is found poisoned inside his locked study. Split into two teams across 4 Victorian manor rooms, solve 12 fast-paced puzzles in 20 minutes, and open the Final Testament Safe to prove Killer, Poison, Motive, and Hiding Place.',
+      'At 11:30 PM, Lord Arthur Vance is found poisoned inside his locked study. Explore 4 Victorian manor rooms together, solve 12 fast-paced puzzles in 20 minutes, and open the Final Testament Safe to prove Killer, Poison, Motive, and Hiding Place.',
     bannerSvg: `
       <svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
@@ -93,14 +103,14 @@ export const midnightWillRoom = {
     soloBtnLabel: 'Play Solo Investigation',
     joinNameLabel: 'Your Name',
     joinNamePlaceholder: 'e.g. Alex',
-    joinBtnLabel: 'Join Team',
+    joinBtnLabel: 'Join Room',
     lobbySubtitle: 'Gather your players, check the settings, and enter Vance Manor!',
     rosterHeading: 'Players',
     readyHeading: 'Ready to Enter Vance Manor (11:30 PM Lockdown)',
     launchBtnLabel: 'Begin Investigation',
-    chatTitle: 'Team Radio',
+    chatTitle: 'Manor Chat',
     chatPlaceholder: 'Share clues (shows bubble)...',
-    callHelpLabel: 'Call Team Here',
+    callHelpLabel: 'Call Players Here',
     drawerTitle: 'Case File Drawer',
     clueTabLabel: 'Case Brief',
     notebookTabLabel: 'Case File',
@@ -115,9 +125,9 @@ export const midnightWillRoom = {
     rejoinedMsg: (name) => `${name} returned to the investigation.`,
     playAgainMsg: () => 'Resetting Vance Manor for a fresh 20-minute investigation.',
     victoryTitle: 'Case Closed — You Escaped Vance Manor!',
-    victoryDesc: 'Your team solved all 4 manor rooms, unlocked the Final Testament Safe, and recovered Lord Vance’s Signed Will in time!',
+    victoryDesc: 'You solved all 4 manor rooms, unlocked the Final Testament Safe, and recovered Lord Vance’s Signed Will in time!',
     timeoutTitle: 'Out of Time — Manor Lockdown Sealed',
-    timeoutDesc: 'The 20-minute security lockdown expired before the Final Testament Safe was opened. Gather your team and try again!',
+    timeoutDesc: 'The 20-minute security lockdown expired before the Final Testament Safe was opened. Regroup and try again!',
     replayNote: 'Playing again resets all 4 rooms and timers to 20:00 for a fresh run.',
     scriptedBadge: 'Canonical 20-Min Case',
     seedLabel: 'Case Edition',
@@ -129,7 +139,7 @@ export const midnightWillRoom = {
   reduceAction: reduceMidnightWillAction,
   shouldTick: () => false,
   getIntroMessage() {
-    return '11:30 PM Lockdown Active! Split into Team 1 (Coat-Check Box) and Team 2 (Suspect Portraits), then reunite at the Grandfather Clock.';
+    return '11:30 PM Lockdown Active! Inspect the Coat-Check Box and the Suspect Portraits, then set the Grandfather Clock to unlock the next room.';
   },
   canAccessSector,
   getRoomMeta,

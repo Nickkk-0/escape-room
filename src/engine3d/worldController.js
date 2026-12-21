@@ -4,7 +4,7 @@
  * spawn visibility, multi-touch orbit camera + analog movement, speech bubbles, and mini-map.
  */
 
-import { buildAstronautParts, buildInvestigatorParts, getRoleColorHex } from './avatarRig.js';
+import { buildAstronautParts, buildInvestigatorParts, getAvatarAccentHex } from './avatarRig.js';
 import { mat4LookAt, mat4Multiply, mat4Perspective, projectToScreen } from './math3d.js';
 import { SPACE_STATION_WORLD_MAP } from './stationMap.js';
 import { StationWebGLRenderer } from './webglRenderer.js';
@@ -18,6 +18,8 @@ export class WorldController {
     myRoleId,
     session,
     roomPlugin,
+    worldMap,
+    showMiniMap = true,
     onInteract,
     onStepLaunchPad,
     onRoomChange,
@@ -29,7 +31,8 @@ export class WorldController {
     this.renderer = new StationWebGLRenderer(glCanvas);
 
     this.roomPlugin = roomPlugin || null;
-    this.worldMap = this.roomPlugin?.worldMap || SPACE_STATION_WORLD_MAP;
+    this.worldMap = worldMap || this.roomPlugin?.worldMap || SPACE_STATION_WORLD_MAP;
+    this.showMiniMap = showMiniMap !== false;
     this.defaultRoomId = this.worldMap.rooms[0].id;
     this.defaultRoleId = this.roomPlugin?.roles?.[0]?.id || 'mechanic';
 
@@ -43,19 +46,27 @@ export class WorldController {
     this.onRoomChange = onRoomChange || (() => {});
     this.onSendPose = onSendPose || (() => {});
 
-    // Determine initial room (Room 1, or reconnect into last unlocked sector)
+    // Determine initial room (Room 1 / Waiting Room, or reconnect into last unlocked sector)
     const connected = this.getConnectedPlayers();
-    const myIdx = Math.max(
-      0,
-      connected.findIndex((p) => p.id === this.myId),
-    );
-    const me = connected[myIdx];
+    const foundIdx = connected.findIndex((p) => p.id === this.myId);
+    this.wasInRoster = foundIdx !== -1;
+    this.hasMovedLocally = false;
+    const myIdx = foundIdx !== -1 ? foundIdx : connected.length;
+    const totalForSpawn = foundIdx !== -1 ? connected.length : connected.length + 1;
+    const me = foundIdx !== -1 ? connected[foundIdx] : null;
     const desiredRoom =
-      me?.sectorId && this.worldMap.isRoomUnlocked(session?.roomState, me.sectorId)
+      me?.sectorId &&
+      this.worldMap.rooms.some((r) => r.id === me.sectorId) &&
+      this.worldMap.isRoomUnlocked(session?.roomState, me.sectorId)
         ? me.sectorId
         : this.defaultRoomId;
     this.currentRoomId = this.worldMap.getRoomMeta(desiredRoom).id;
-    const initSpawn = this.worldMap.getSpawnPositionForPlayer(this.currentRoomId, myIdx, connected.length || 1, 'south');
+    const initSpawn = this.worldMap.getSpawnPositionForPlayer(
+      this.currentRoomId,
+      myIdx,
+      totalForSpawn || 1,
+      'south',
+    );
 
     this.local = {
       x: initSpawn.x,
@@ -119,6 +130,26 @@ export class WorldController {
   updateSession(session, myRoleId) {
     this.session = session;
     if (myRoleId) this.myRoleId = myRoleId;
+    const connected = this.getConnectedPlayers(session);
+    const myIdx = connected.findIndex((p) => p.id === this.myId);
+    if (myIdx !== -1) {
+      if (connected[myIdx].name) this.myName = connected[myIdx].name;
+      if (!this.wasInRoster) {
+        this.wasInRoster = true;
+        if (!this.hasMovedLocally) {
+          const spawn = this.worldMap.getSpawnPositionForPlayer(
+            this.currentRoomId,
+            myIdx,
+            connected.length || 1,
+            'south',
+          );
+          this.local.x = spawn.x;
+          this.local.z = spawn.z;
+          this.local.yaw = spawn.yaw;
+        }
+        this.broadcastPose(true);
+      }
+    }
     const nextSig = this.computeRosterSignature(session);
     if (nextSig !== this.rosterSignature) {
       this.rosterSignature = nextSig;
@@ -380,6 +411,7 @@ export class WorldController {
     const maxSpeed = 5.6;
 
     if (inputMag > 0.05) {
+      this.hasMovedLocally = true;
       const clampedMag = Math.min(1, inputMag);
       const activeSpeed = maxSpeed * clampedMag;
       const nf = forwardInput / inputMag;
@@ -487,9 +519,10 @@ export class WorldController {
       if (nearby) {
         promptEl.hidden = false;
         promptEl.textContent =
-          nearby.id === 'airlock-next' || nearby.id === 'airlock-prev'
+          nearby.promptText ||
+          (nearby.id === 'airlock-next' || nearby.id === 'airlock-prev'
             ? `[E] ${nearby.label}`
-            : `[E] Open ${nearby.label}`;
+            : `[E] Open ${nearby.label}`);
       } else {
         promptEl.hidden = true;
       }
@@ -497,9 +530,10 @@ export class WorldController {
     if (mobileUseBtn) {
       mobileUseBtn.disabled = !nearby;
       mobileUseBtn.textContent = nearby
-        ? nearby.id === 'airlock-next' || nearby.id === 'airlock-prev'
-          ? nearby.label
-          : `Open ${nearby.label}`
+        ? nearby.mobileLabel ||
+          (nearby.id === 'airlock-next' || nearby.id === 'airlock-prev'
+            ? nearby.label
+            : `Open ${nearby.label}`)
         : 'Use';
     }
   }
@@ -520,11 +554,12 @@ export class WorldController {
       },
     ];
 
+    const isSingleRoom = this.worldMap.rooms.length === 1;
     const connected = this.getConnectedPlayers();
     connected.forEach((player, idx) => {
       if (player.id === this.myId) return;
       const rp = this.remotePoses.get(player.id);
-      const effectiveRoom = rp?.roomId || player.sectorId || this.defaultRoomId;
+      const effectiveRoom = isSingleRoom ? this.currentRoomId : rp?.roomId || player.sectorId || this.defaultRoomId;
       if (effectiveRoom !== this.currentRoomId) return;
 
       if (rp && rp.roomId === this.currentRoomId) {
@@ -545,7 +580,7 @@ export class WorldController {
         const spawn = this.worldMap.getSpawnPositionForPlayer(this.currentRoomId, idx, connected.length, 'south');
         allCharacters.push({
           id: player.id,
-          name: player.name || 'Crew',
+          name: player.name || 'Player',
           roleId: player.roleId || this.defaultRoleId,
           x: spawn.x,
           y: 0,
@@ -647,7 +682,7 @@ export class WorldController {
       const pt = projectToScreen([ch.x, ch.y + 2.75, ch.z], viewProj, w, h);
       if (!pt) continue;
 
-      const badgeColor = getRoleColorHex(ch.roleId, this.roomPlugin?.roles);
+      const badgeColor = getAvatarAccentHex(ch, this.roomPlugin?.roles);
       ctx.save();
       ctx.font = '600 12px "IBM Plex Sans", sans-serif';
       const label = ch.name;
@@ -682,7 +717,7 @@ export class WorldController {
     }
 
     // 3. Single-Room Mini-Map (only shows current room, no upcoming rooms!)
-    if (w >= 640) {
+    if (this.showMiniMap && w >= 640) {
       this.drawMiniMap(ctx, w, h, allCharacters);
     }
   }
@@ -752,7 +787,7 @@ export class WorldController {
     for (const ch of allCharacters) {
       const px = toMapX(ch.x);
       const py = toMapY(ch.z);
-      ctx.fillStyle = getRoleColorHex(ch.roleId, this.roomPlugin?.roles);
+      ctx.fillStyle = getAvatarAccentHex(ch, this.roomPlugin?.roles);
       ctx.beginPath();
       ctx.arc(px, py, ch.id === this.myId ? 4.4 : 3.4, 0, Math.PI * 2);
       ctx.fill();
