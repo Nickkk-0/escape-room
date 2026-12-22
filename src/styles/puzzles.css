@@ -613,6 +613,18 @@ input[type="range"].hw-slider::-webkit-slider-thumb {
   transition: background 0.22s ease, border-color 0.22s ease;
 }
 
+.mw-parchment .clue-bullet-list {
+  color: inherit;
+}
+
+.mw-parchment .clue-bullet-list em {
+  color: #54422a;
+}
+
+.mw-parchment .dossier-note {
+  color: #54422a;
+}
+
 .mw-parchment.uv-lit {
   background: linear-gradient(155deg, #27203f, #18132b);
   color: #ede9fe;
@@ -629,6 +641,11 @@ input[type="range"].hw-slider::-webkit-slider-thumb {
 
 .mw-parchment.uv-lit .mw-kicker {
   color: #b7a6f7;
+}
+
+.mw-parchment.uv-lit .clue-bullet-list em,
+.mw-parchment.uv-lit .dossier-note {
+  color: #d6ccfa;
 }
 
 .mw-paper-table {
