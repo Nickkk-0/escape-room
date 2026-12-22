@@ -73,6 +73,7 @@ export function mountGameView(
 
         <div class="hud-group">
           <span class="chip chip-teal" id="hud-net-chip">${escapeHtml(networkStatus)}</span>
+          <button type="button" class="btn btn-sm" id="hud-pov-btn" title="Switch Camera POV (F)">[F] 1st POV</button>
           <button type="button" class="btn btn-sm ${touchMode ? 'btn-teal' : ''}" id="hud-joystick-btn" title="Toggle On-Screen Touch Joystick">
             ${touchMode ? 'Joystick: ON' : 'Joystick'}
           </button>
@@ -109,7 +110,7 @@ export function mountGameView(
             <button type="submit" class="btn btn-teal btn-sm">Send</button>
           </form>
           <div class="hud-quick-emotes">
-            <button type="button" class="btn btn-sm btn-ghost" id="btn-wave-emote">[F] Wave</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-wave-emote">[V] Wave</button>
             <button type="button" class="btn btn-sm btn-ghost" id="btn-ping-help">${escapeHtml(ui.callHelpLabel || 'Call Crew Here')}</button>
           </div>
         </div>
@@ -118,7 +119,7 @@ export function mountGameView(
       <!-- Bottom-Right Drawer Toggle + Controls Legend -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          Click View to Look (Esc Cursor) · WASD Move · Space Jump · E Use · U UV · G Drop · Tab ${escapeHtml(notebookLabel)}
+          Click View to Look (Esc Cursor) · WASD Move · Space Jump · F POV · E Use · U UV · G Drop · Tab ${escapeHtml(notebookLabel)}
         </div>
         <button type="button" class="btn btn-primary" id="btn-toggle-clues">
           ${escapeHtml(ui.drawerToggleLabel || 'Clue Cards & Notebook')}
@@ -135,6 +136,7 @@ export function mountGameView(
           <div class="touch-joystick-knob" id="touch-joystick-knob"></div>
         </div>
         <div class="touch-action-cluster">
+          <button type="button" class="btn btn-ghost touch-action-btn" id="btn-mobile-pov">1st POV</button>
           <button type="button" class="btn btn-ghost touch-action-btn" id="btn-mobile-wave">Wave</button>
           <button type="button" class="btn btn-teal touch-action-btn" id="btn-mobile-jump">Jump</button>
           <button type="button" class="btn btn-primary touch-action-btn" id="btn-mobile-use" disabled>Use</button>
@@ -220,9 +222,10 @@ export function mountGameView(
         onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'TOGGLE_UV' } });
       }
     },
-    onDropItem: () => {
+    onDropItem: (dropLoc) => {
       if (roomPlugin.id === 'midnight-will') {
-        onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM' } });
+        const loc = dropLoc || world.getDropLocation();
+        onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM', ...loc } });
       }
     },
     onStepLaunchPad: (padId) => {
@@ -282,9 +285,10 @@ export function mountGameView(
     }
     const heldId = rs.heldItems?.[myId] || null;
     const uvFound = Boolean(rs.uvFlashlightFound);
+    const uvDropped = Boolean(rs.droppedItems?.some((d) => d.itemId === 'uv-flashlight'));
     const uvOn = Boolean(heldId === 'uv-flashlight' && rs.uvOnByPlayer?.[myId]);
 
-    if (!heldId && !uvFound) {
+    if (!heldId && (!uvFound || uvDropped)) {
       bar.hidden = true;
       return;
     }
@@ -308,7 +312,7 @@ export function mountGameView(
     };
     lbl.textContent = heldId ? `Holding: ${prettyNames[heldId] || heldId}` : 'Hands Empty';
     if (uvBtn) {
-      uvBtn.hidden = !uvFound;
+      uvBtn.hidden = !uvFound || uvDropped;
       uvBtn.textContent = uvOn ? '[U] UV: ON' : '[U] UV: OFF';
       uvBtn.classList.toggle('btn-teal', uvOn);
     }
@@ -727,7 +731,8 @@ export function mountGameView(
   });
   root.querySelector('#hud-drop-btn')?.addEventListener('click', () => {
     if (roomPlugin.id === 'midnight-will') {
-      onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM' } });
+      const loc = world.getDropLocation();
+      onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM', ...loc } });
     }
   });
   root.querySelector('#btn-wave-emote')?.addEventListener('click', () => {
@@ -812,6 +817,8 @@ export function mountGameView(
     joyPad.addEventListener('pointercancel', resetStick);
   }
 
+  root.querySelector('#hud-pov-btn')?.addEventListener('click', () => world.cycleCameraMode());
+  root.querySelector('#btn-mobile-pov')?.addEventListener('click', () => world.cycleCameraMode());
   root.querySelector('#btn-mobile-jump')?.addEventListener('click', () => world.triggerJump());
   root.querySelector('#btn-mobile-use')?.addEventListener('click', () => world.triggerInteract());
   root.querySelector('#btn-mobile-wave')?.addEventListener('click', () => world.triggerWave());

@@ -367,28 +367,69 @@ export function resolvePlayerMovement(roomId, curX, curZ, nextX, nextZ) {
   return { x: curX, z: curZ };
 }
 
+const DROPPED_ITEM_LABELS = {
+  'uv-flashlight': 'UV Flashlight',
+  'pendulum-key': 'Pendulum Key & Weight',
+  'jar-foxglove': 'Foxglove Poison Jar',
+  'jar-hemlock': 'Hemlock Poison Jar',
+  'jar-belladonna': 'Belladonna Poison Jar',
+  'library-key': 'Brass Library Key',
+  'vial-1': 'Unlabeled Vial #1',
+  'vial-2': 'Unlabeled Vial #2',
+  'vial-3': 'Unlabeled Vial #3',
+  'vial-4': 'Unlabeled Vial #4',
+  'book-gold': 'Gold Book',
+  'book-emerald': 'Emerald Book',
+  'fireplace-tongs': 'Brass Fireplace Tongs',
+  'audit-frag-2': 'Charred Fragment #2',
+  'signed-will': 'Signed Will & Exit Key',
+};
+
 export function getNearbyInteractable(roomId, x, z, roomState, playerId = null) {
   const held = playerId ? roomState?.heldItems?.[playerId] || null : null;
+  const droppedList = Array.isArray(roomState?.droppedItems) ? roomState.droppedItems : [];
+  const droppedSet = new Set(droppedList.map((d) => d.itemId));
   let closest = null;
   let bestDist = Infinity;
 
   for (const item of MANOR_INTERACTABLES) {
     if (item.roomId !== roomId) continue;
 
-    // Skip loose pickups already picked up or no longer needed
+    // Skip loose pickups already picked up, dropped elsewhere, or no longer needed
     if (item.id === 'foyer-uv-pickup' && roomState?.uvFlashlightFound) continue;
-    if (item.id === 'cons-jar-foxglove' && (held === 'jar-foxglove' || roomState?.conservatory?.scaleSolved)) continue;
-    if (item.id === 'cons-jar-hemlock' && (held === 'jar-hemlock' || roomState?.conservatory?.scaleSolved)) continue;
-    if (item.id === 'cons-jar-belladonna' && (held === 'jar-belladonna' || roomState?.conservatory?.scaleSolved)) continue;
-    if (item.id === 'lib-book-pickup-gold' && (held === 'book-gold' || roomState?.library?.shelvedBooks?.includes('gold'))) continue;
-    if (item.id === 'lib-book-pickup-emerald' && (held === 'book-emerald' || roomState?.library?.shelvedBooks?.includes('emerald'))) continue;
-    if (item.id === 'study-tongs' && (held === 'fireplace-tongs' || roomState?.study?.frag2Rescued)) continue;
+    if (item.id === 'cons-jar-foxglove' && (held === 'jar-foxglove' || droppedSet.has('jar-foxglove') || roomState?.conservatory?.scaleSolved)) continue;
+    if (item.id === 'cons-jar-hemlock' && (held === 'jar-hemlock' || droppedSet.has('jar-hemlock') || roomState?.conservatory?.scaleSolved)) continue;
+    if (item.id === 'cons-jar-belladonna' && (held === 'jar-belladonna' || droppedSet.has('jar-belladonna') || roomState?.conservatory?.scaleSolved)) continue;
+    if (item.id.startsWith('lib-vial-') && droppedSet.has(item.id.replace('lib-', ''))) continue;
+    if (item.id === 'lib-book-pickup-gold' && (held === 'book-gold' || droppedSet.has('book-gold') || roomState?.library?.shelvedBooks?.includes('gold'))) continue;
+    if (item.id === 'lib-book-pickup-emerald' && (held === 'book-emerald' || droppedSet.has('book-emerald') || roomState?.library?.shelvedBooks?.includes('emerald'))) continue;
+    if (item.id === 'study-tongs' && (held === 'fireplace-tongs' || droppedSet.has('fireplace-tongs') || roomState?.study?.frag2Rescued)) continue;
     if (item.id === 'study-fireplace' && roomState?.study?.frag2Rescued) continue;
 
     const d = Math.hypot(x - item.x, z - item.z);
     if (d <= item.radius && d < bestDist) {
       bestDist = d;
       closest = item;
+    }
+  }
+
+  // Player-dropped items resting on the floor in this room
+  for (const dropped of droppedList) {
+    if (dropped.roomId !== roomId) continue;
+    const dist = Math.hypot(x - dropped.x, z - dropped.z);
+    if (dist <= 2.1 && dist < bestDist) {
+      bestDist = dist;
+      const label = DROPPED_ITEM_LABELS[dropped.itemId] || dropped.itemId;
+      closest = {
+        id: `dropped-${dropped.itemId}`,
+        roomId,
+        label,
+        promptText: `[E] Pick Up ${label}`,
+        mobileLabel: 'Pick Up',
+        x: dropped.x,
+        y: 0.4,
+        z: dropped.z,
+      };
     }
   }
 
@@ -814,6 +855,20 @@ export function getWallSigns(roomId, mission, roomState, characters = []) {
     }
   }
 
+  // Floating labels for player-dropped items resting on the floor in this room
+  for (const dropped of roomState?.droppedItems || []) {
+    if (dropped.roomId !== meta.id) continue;
+    const label = DROPPED_ITEM_LABELS[dropped.itemId] || dropped.itemId;
+    signs.push({
+      x: dropped.x,
+      y: 0.92,
+      z: dropped.z,
+      title: 'DROPPED ITEM',
+      text: `[E] ${label}`,
+      color: dropped.itemId === 'uv-flashlight' ? '#c084fc' : '#e8a435',
+    });
+  }
+
   return signs;
 }
 
@@ -1043,7 +1098,10 @@ export function buildManorGeometryList(roomId, roomState, mission, timeSec = 0, 
     addBox(-2.2, 0.35, 4.6, 2.2, 0.7, 0.9, [0.36, 0.40, 0.38]);
 
     // 2A: 3 Scattered Glowing Poison Jars (unless currently held)
-    const heldSet = new Set(Object.values(roomState?.heldItems || {}));
+    const heldSet = new Set([
+      ...Object.values(roomState?.heldItems || {}),
+      ...(roomState?.droppedItems || []).map((d) => d.itemId),
+    ]);
     if (!heldSet.has('jar-foxglove') && !roomState?.conservatory?.scaleSolved) {
       addCyl(-6.2, 1.38 + Math.sin(timeSec * 2.6) * 0.04, -5.0, 0.30, 0.48, 0.30, [0.62, 0.42, 0.94], { emissive: 0.62 });
     }
@@ -1155,7 +1213,10 @@ export function buildManorGeometryList(roomId, roomState, mission, timeSec = 0, 
       });
     }
   } else if (id === 'library') {
-    const heldSet = new Set(Object.values(roomState?.heldItems || {}));
+    const heldSet = new Set([
+      ...Object.values(roomState?.heldItems || {}),
+      ...(roomState?.droppedItems || []).map((d) => d.itemId),
+    ]);
 
     // 3A: 4 Scattered Witness Slips
     const slipSpots = [
@@ -1258,7 +1319,10 @@ export function buildManorGeometryList(roomId, roomState, mission, timeSec = 0, 
       }
     }
   } else if (id === 'study') {
-    const heldSet = new Set(Object.values(roomState?.heldItems || {}));
+    const heldSet = new Set([
+      ...Object.values(roomState?.heldItems || {}),
+      ...(roomState?.droppedItems || []).map((d) => d.itemId),
+    ]);
 
     // 4A: Stone Fireplace Hearth (West) with Flickering Embers + Charred Fragment #2 + Brass Tongs
     addBox(-8.0, 1.25, -1.4, 1.4, 2.5, 2.4, [0.32, 0.30, 0.30]);
@@ -1318,6 +1382,57 @@ export function buildManorGeometryList(roomId, roomState, mission, timeSec = 0, 
     // Concealing wood panel slides away when Wall Sconce Lever is pulled
     const panelOffset = safeRevealed ? 3.4 : 0;
     addBox(panelOffset, 1.5, -4.18, 2.4, 2.8, 0.24, darkWood, { texture: 'wainscot' });
+  }
+
+  // =========================================================
+  // PLAYER-DROPPED 3D ITEMS RESTING ON THE FLOOR
+  // =========================================================
+  for (const dropped of roomState?.droppedItems || []) {
+    if (dropped.roomId !== id) continue;
+    const dx = dropped.x;
+    const dz = dropped.z;
+    const pulse = 0.45 + Math.sin(timeSec * 3.0) * 0.14;
+    const ringCol = dropped.itemId === 'uv-flashlight' ? uvGlow : amberGlow;
+
+    // Subtle glowing floor ring so dropped items stand out clearly on carpets & marble
+    addCyl(dx, 0.025, dz, 0.78, 0.02, 0.78, ringCol, { emissive: pulse });
+
+    if (dropped.itemId === 'uv-flashlight') {
+      // Metallic UV flashlight lying on the floor with glowing violet lens
+      addCyl(dx - 0.04, 0.11, dz, 0.14, 0.54, 0.14, [0.22, 0.18, 0.34], {
+        rotZ: Math.PI / 2,
+        rotY: 0.35,
+        emissive: 0.35,
+      });
+      addCyl(dx + 0.22, 0.11, dz - 0.08, 0.18, 0.09, 0.18, uvGlow, {
+        rotZ: Math.PI / 2,
+        rotY: 0.35,
+        emissive: 0.95,
+      });
+    } else if (dropped.itemId === 'pendulum-key' || dropped.itemId === 'library-key') {
+      addBox(dx, 0.08, dz, 0.52, 0.07, 0.16, brass, { rotY: 0.4, emissive: 0.72 });
+      addCyl(dx - 0.22, 0.09, dz + 0.08, 0.22, 0.08, 0.22, brass, { emissive: 0.72 });
+    } else if (dropped.itemId.startsWith('jar-')) {
+      const jarCol =
+        dropped.itemId === 'jar-foxglove'
+          ? [0.62, 0.42, 0.94]
+          : dropped.itemId === 'jar-hemlock'
+            ? [0.20, 0.78, 0.48]
+            : [0.92, 0.30, 0.30];
+      addCyl(dx, 0.24, dz, 0.28, 0.44, 0.28, jarCol, { emissive: 0.62 });
+      addCyl(dx, 0.48, dz, 0.20, 0.08, 0.20, brass, { emissive: 0.3 });
+    } else if (dropped.itemId.startsWith('vial-')) {
+      addCyl(dx, 0.22, dz, 0.18, 0.40, 0.18, [0.80, 0.90, 0.96], { emissive: 0.55 });
+      addCyl(dx, 0.44, dz, 0.14, 0.07, 0.14, walnut);
+    } else if (dropped.itemId === 'book-gold' || dropped.itemId === 'book-emerald') {
+      const bookCol = dropped.itemId === 'book-gold' ? [0.91, 0.64, 0.21] : [0.16, 0.62, 0.44];
+      addBox(dx, 0.08, dz, 0.42, 0.12, 0.52, bookCol, { rotY: 0.3, emissive: 0.55 });
+    } else if (dropped.itemId === 'fireplace-tongs') {
+      addBox(dx, 0.07, dz, 0.14, 0.08, 0.92, brass, { rotY: 0.5, emissive: 0.58 });
+    } else {
+      // Charred audit fragment or signed will parchment
+      addBox(dx, 0.06, dz, 0.38, 0.06, 0.48, cream, { rotY: 0.25, emissive: 0.62 });
+    }
   }
 
   return items;

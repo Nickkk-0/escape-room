@@ -9,6 +9,40 @@ import { mat4LookAt, mat4Multiply, mat4Perspective, projectToScreen } from './ma
 import { SPACE_STATION_WORLD_MAP } from './stationMap.js';
 import { StationWebGLRenderer } from './webglRenderer.js';
 
+export const CAMERA_MODES = ['first', 'second', 'third'];
+export const CAMERA_MODE_LABELS = {
+  first: '1st POV',
+  second: '2nd POV',
+  third: '3rd POV',
+};
+
+export function computeCameraPose(mode, local, camera, clampCameraToRoom, roomId) {
+  if (mode === 'first') {
+    const pitch = Math.max(-1.15, Math.min(1.15, camera.pitch));
+    const eye = [local.x, local.y + 1.88, local.z];
+    const cosP = Math.cos(pitch);
+    const target = [
+      eye[0] - Math.sin(camera.yaw) * cosP * 4.0,
+      eye[1] - Math.sin(pitch) * 4.0,
+      eye[2] - Math.cos(camera.yaw) * cosP * 4.0,
+    ];
+    return { eye, target, hideLocalAvatar: true };
+  }
+
+  const pitch = Math.max(-0.18, Math.min(0.95, camera.pitch));
+  const camDist = camera.distance;
+  const horizDist = camDist * Math.cos(pitch);
+  const dirSign = mode === 'second' ? -1 : 1;
+  const rawEye = [
+    local.x + dirSign * Math.sin(camera.yaw) * horizDist,
+    local.y + 1.8 + camDist * Math.sin(pitch),
+    local.z + dirSign * Math.cos(camera.yaw) * horizDist,
+  ];
+  const target = [local.x, local.y + 1.35, local.z];
+  const eye = typeof clampCameraToRoom === 'function' ? clampCameraToRoom(roomId, target, rawEye) : rawEye;
+  return { eye, target, hideLocalAvatar: false };
+}
+
 export class WorldController {
   constructor({
     glCanvas,
@@ -26,6 +60,7 @@ export class WorldController {
     onStepLaunchPad,
     onRoomChange,
     onSendPose,
+    onCameraModeChange,
   }) {
     this.glCanvas = glCanvas;
     this.overlayCanvas = overlayCanvas;
@@ -49,6 +84,7 @@ export class WorldController {
     this.onStepLaunchPad = onStepLaunchPad || (() => {});
     this.onRoomChange = onRoomChange || (() => {});
     this.onSendPose = onSendPose || (() => {});
+    this.onCameraModeChange = onCameraModeChange || (() => {});
 
     // Determine initial room (Room 1 / Waiting Room, or reconnect into last unlocked sector)
     const connected = this.getConnectedPlayers();
@@ -84,9 +120,10 @@ export class WorldController {
       wavingUntil: 0,
     };
 
+    this.cameraMode = 'first';
     this.camera = {
-      yaw: 0,
-      pitch: 0.36,
+      yaw: initSpawn.yaw,
+      pitch: 0,
       distance: 5.6,
       pointerId: null,
       lastX: 0,
@@ -110,6 +147,7 @@ export class WorldController {
     this.destroyed = false;
 
     this.bindEvents();
+    this.updateCameraModeDom();
     this.handleResize();
     this.startLoop();
 
@@ -197,6 +235,42 @@ export class WorldController {
     }
   }
 
+  getCameraMode() {
+    return this.cameraMode;
+  }
+
+  setCameraMode(mode) {
+    if (!CAMERA_MODES.includes(mode) || mode === this.cameraMode) return this.cameraMode;
+    this.cameraMode = mode;
+    if (mode === 'first') {
+      this.camera.pitch = Math.max(-0.4, Math.min(0.35, this.camera.pitch));
+      this.local.yaw = this.camera.yaw;
+    } else {
+      this.camera.pitch = Math.max(0.16, Math.min(0.95, this.camera.pitch < 0.05 ? 0.28 : this.camera.pitch));
+    }
+    this.updateCameraModeDom();
+    this.onCameraModeChange(this.cameraMode);
+    return this.cameraMode;
+  }
+
+  cycleCameraMode() {
+    const idx = CAMERA_MODES.indexOf(this.cameraMode);
+    const nextMode = CAMERA_MODES[(idx + 1) % CAMERA_MODES.length];
+    return this.setCameraMode(nextMode);
+  }
+
+  updateCameraModeDom() {
+    const label = CAMERA_MODE_LABELS[this.cameraMode] || '1st POV';
+    const mobilePovBtn = document.getElementById('btn-mobile-pov');
+    if (mobilePovBtn) {
+      mobilePovBtn.textContent = label;
+    }
+    const hudPovBtn = document.getElementById('hud-pov-btn');
+    if (hudPovBtn) {
+      hudPovBtn.textContent = `[F] ${label}`;
+    }
+  }
+
   setTouchMove(dx, dz) {
     this.touchMove.dx = dx;
     this.touchMove.dz = dz;
@@ -212,6 +286,15 @@ export class WorldController {
   triggerWave() {
     this.local.wavingUntil = performance.now() + 1800;
     this.broadcastPose(true);
+  }
+
+  getDropLocation() {
+    const yaw = this.cameraMode === 'first' ? this.camera.yaw : this.local.yaw;
+    const rawX = this.local.x - Math.sin(yaw) * 0.85;
+    const rawZ = this.local.z - Math.cos(yaw) * 0.85;
+    const x = Number(Math.max(-8.2, Math.min(8.2, rawX)).toFixed(2));
+    const z = Number(Math.max(-6.2, Math.min(6.2, rawZ)).toFixed(2));
+    return { roomId: this.currentRoomId, x, z };
   }
 
   triggerInteract() {
@@ -340,11 +423,13 @@ export class WorldController {
       } else if (code === 'KeyE') {
         this.triggerInteract();
       } else if (code === 'KeyF') {
+        this.cycleCameraMode();
+      } else if (code === 'KeyV') {
         this.triggerWave();
       } else if (code === 'KeyU') {
         this.onToggleUv();
       } else if (code === 'KeyG') {
-        this.onDropItem();
+        this.onDropItem(this.getDropLocation());
       }
     };
 
@@ -360,12 +445,17 @@ export class WorldController {
       }
     };
 
+    const clampPitch = (nextPitch) =>
+      this.cameraMode === 'first'
+        ? Math.min(1.15, Math.max(-1.15, nextPitch))
+        : Math.min(0.95, Math.max(-0.18, nextPitch));
+
     this.onMouseMoveBound = (e) => {
       if (!this.pointerLocked || this.modalOpen) return;
       const dx = Math.max(-120, Math.min(120, e.movementX || 0));
       const dy = Math.max(-120, Math.min(120, e.movementY || 0));
       this.camera.yaw -= dx * 0.0028;
-      this.camera.pitch = Math.min(0.95, Math.max(-0.18, this.camera.pitch + dy * 0.0024));
+      this.camera.pitch = clampPitch(this.camera.pitch + dy * 0.0024);
     };
 
     this.onPointerDownBound = (e) => {
@@ -395,7 +485,7 @@ export class WorldController {
       this.camera.lastX = e.clientX;
       this.camera.lastY = e.clientY;
       this.camera.yaw -= dx * 0.0065;
-      this.camera.pitch = Math.min(0.95, Math.max(-0.18, this.camera.pitch + dy * 0.005));
+      this.camera.pitch = clampPitch(this.camera.pitch + dy * 0.005);
     };
 
     this.onPointerUpBound = (e) => {
@@ -512,14 +602,21 @@ export class WorldController {
       this.local.x = resolved.x;
       this.local.z = resolved.z;
 
-      const targetYaw = Math.atan2(-vx, -vz);
-      let diff = targetYaw - this.local.yaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      this.local.yaw += diff * Math.min(1, dt * 14);
+      if (this.cameraMode === 'first') {
+        this.local.yaw = this.camera.yaw;
+      } else {
+        const targetYaw = Math.atan2(-vx, -vz);
+        let diff = targetYaw - this.local.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.local.yaw += diff * Math.min(1, dt * 14);
+      }
       this.local.speed = activeSpeed;
       this.local.walkCycle += dt * (4.5 + clampedMag * 6.5);
     } else {
+      if (this.cameraMode === 'first') {
+        this.local.yaw = this.camera.yaw;
+      }
       this.local.speed = 0;
     }
 
@@ -693,17 +790,15 @@ export class WorldController {
     const w = this.glCanvas.width;
     const h = this.glCanvas.height;
 
-    const camDist = this.camera.distance;
-    const horizDist = camDist * Math.cos(this.camera.pitch);
-    const rawCamEye = [
-      this.local.x + Math.sin(this.camera.yaw) * horizDist,
-      this.local.y + 1.8 + camDist * Math.sin(this.camera.pitch),
-      this.local.z + Math.cos(this.camera.yaw) * horizDist,
-    ];
-    const camTarget = [this.local.x, this.local.y + 1.35, this.local.z];
-    const camEye = this.worldMap.clampCameraToRoom(this.currentRoomId, camTarget, rawCamEye);
+    const { eye: camEye, target: camTarget, hideLocalAvatar } = computeCameraPose(
+      this.cameraMode,
+      this.local,
+      this.camera,
+      this.worldMap.clampCameraToRoom,
+      this.currentRoomId,
+    );
 
-    const proj = mat4Perspective((56 * Math.PI) / 180, w / Math.max(1, h), 0.2, 160);
+    const proj = mat4Perspective((56 * Math.PI) / 180, w / Math.max(1, h), 0.12, 160);
     const view = mat4LookAt(camEye, camTarget);
     const viewProj = mat4Multiply(proj, view);
 
@@ -720,6 +815,7 @@ export class WorldController {
 
     const avatarPartsList = [];
     for (const ch of allCharacters) {
+      if (hideLocalAvatar && ch.id === this.myId) continue;
       if (theme === 'manor') {
         avatarPartsList.push(...buildInvestigatorParts(ch, timeSec, this.roomPlugin?.roles));
       } else {
@@ -778,6 +874,7 @@ export class WorldController {
 
     // 2. Character Nametags & Speech Bubbles
     for (const ch of allCharacters) {
+      if (this.cameraMode === 'first' && ch.id === this.myId) continue;
       const pt = projectToScreen([ch.x, ch.y + 2.75, ch.z], viewProj, w, h);
       if (!pt) continue;
 

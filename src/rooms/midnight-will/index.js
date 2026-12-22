@@ -144,6 +144,11 @@ export const midnightWillRoom = {
   handleDirectInteract(hotspotId, roomState, _mission, playerId) {
     const held = roomState?.heldItems?.[playerId] || null;
 
+    // Pick up any item dropped on the floor by a player
+    if (hotspotId.startsWith('dropped-')) {
+      return { type: 'PICKUP_ITEM', itemId: hotspotId.slice('dropped-'.length) };
+    }
+
     // Room 1 direct 3D actions
     if (hotspotId === 'foyer-uv-pickup') {
       return { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' };
