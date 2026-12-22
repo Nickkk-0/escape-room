@@ -100,4 +100,17 @@ test('stationMap isolates rooms, spawns 12+ players without overlap, clamps came
   assert.equal(getStandingLaunchPad('launchbay', -4.8, 0.5, state), 'PAD_1');
   assert.equal(getStandingLaunchPad('launchbay', 4.8, 0.5, state), 'PAD_4');
   assert.equal(getStandingLaunchPad('power', -4.8, 0.5, state), null);
+
+  // 9. Every Space Station room includes a full roof slab and clamps camera below ceiling
+  for (const rm of STATION_ROOMS) {
+    const geom = buildStationGeometryList(rm.id, state, mission, 1.0);
+    const hasRoof = geom.some(
+      (g) => g.shape === 'box' && g.pos[1] >= 4.0 && g.scale[0] >= 18 && g.scale[2] >= 14,
+    );
+    assert.equal(hasRoof, true, `Station room ${rm.id} is missing a full roof slab`);
+
+    const cam = clampCameraToRoom(rm.id, [0, 1.35, 0], [0, 7.0, 2.0]);
+    const expectedMaxY = rm.id === 'launchbay' ? 4.86 : 3.66;
+    assert.ok(cam[1] <= expectedMaxY, `Station camera Y (${cam[1]}) exceeded ceiling in ${rm.id}`);
+  }
 });

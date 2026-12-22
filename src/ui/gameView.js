@@ -118,7 +118,7 @@ export function mountGameView(
       <!-- Bottom-Right Drawer Toggle + Controls Legend -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          WASD Move · Space Jump · Drag Look · E Use · U UV · G Drop · Tab ${escapeHtml(notebookLabel)}
+          Click View to Look (Esc Cursor) · WASD Move · Space Jump · E Use · U UV · G Drop · Tab ${escapeHtml(notebookLabel)}
         </div>
         <button type="button" class="btn btn-primary" id="btn-toggle-clues">
           ${escapeHtml(ui.drawerToggleLabel || 'Clue Cards & Notebook')}
@@ -823,6 +823,7 @@ export function mountGameView(
     if (e.key === 'Tab') {
       e.preventDefault();
       drawerOpen = !drawerOpen;
+      if (drawerOpen) world.exitPointerLock();
       renderDrawer();
     }
   };
