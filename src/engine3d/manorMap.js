@@ -314,6 +314,7 @@ export function clampCameraToRoom(roomId, target, eye, margin = 0.55) {
   const maxX = meta.maxX - margin;
   const minZ = meta.minZ + margin;
   const maxZ = meta.maxZ - margin;
+  const maxY = 4.2 - 0.35;
 
   const dx = eye[0] - target[0];
   const dy = eye[1] - target[1];
@@ -322,6 +323,7 @@ export function clampCameraToRoom(roomId, target, eye, margin = 0.55) {
   let t = 1.0;
   if (dx > 0.0001 && eye[0] > maxX) t = Math.min(t, (maxX - target[0]) / dx);
   if (dx < -0.0001 && eye[0] < minX) t = Math.min(t, (minX - target[0]) / dx);
+  if (dy > 0.0001 && eye[1] > maxY) t = Math.min(t, (maxY - target[1]) / dy);
   if (dz > 0.0001 && eye[2] > maxZ) t = Math.min(t, (maxZ - target[2]) / dz);
   if (dz < -0.0001 && eye[2] < minZ) t = Math.min(t, (minZ - target[2]) / dz);
 
@@ -329,7 +331,7 @@ export function clampCameraToRoom(roomId, target, eye, margin = 0.55) {
 
   return [
     Math.max(meta.minX + 0.4, Math.min(meta.maxX - 0.4, target[0] + dx * t)),
-    Math.max(0.9, target[1] + dy * t),
+    Math.min(maxY, Math.max(0.9, target[1] + dy * t)),
     Math.max(meta.minZ + 0.4, Math.min(meta.maxZ - 0.4, target[2] + dz * t)),
   ];
 }
@@ -922,6 +924,39 @@ export function buildManorGeometryList(roomId, roomState, mission, timeSec = 0, 
     addBox(0, 2.15, 6.84, 2.4, 0.16, 0.08, brass, { emissive: 0.32 });
   }
 
+  // Solid roof / ceiling slab enclosing the room so the sky & moon stay outside
+  const addChandelier = (cx, cz) => {
+    addCyl(cx, wallH - 0.22, cz, 0.08, 0.44, 0.08, brass);
+    addCyl(cx, wallH - 0.46, cz, 1.05, 0.10, 1.05, brass, { emissive: 0.25 });
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      addBox(cx + Math.cos(a) * 0.46, wallH - 0.38, cz + Math.sin(a) * 0.46, 0.12, 0.16, 0.12, amberGlow, {
+        emissive: 0.85,
+      });
+    }
+  };
+
+  if (id === 'foyer') {
+    addBox(0, wallH + 0.12, 0, 18.6, 0.24, 14.6, [0.74, 0.68, 0.58], { emissive: 0.20 });
+    [-3.5, 0, 3.5].forEach((bz) => addBox(0, wallH - 0.08, bz, 18.0, 0.18, 0.32, walnut));
+    [-4.5, 4.5].forEach((bx) => addBox(bx, wallH - 0.08, 0, 0.32, 0.18, 14.0, walnut));
+    addChandelier(0, 0.4);
+  } else if (id === 'conservatory') {
+    // Opaque Victorian conservatory roof canopy with dark wrought-iron mullions
+    addBox(0, wallH + 0.12, 0, 18.6, 0.24, 14.6, [0.28, 0.40, 0.44], { emissive: 0.22 });
+    [-4.6, -2.3, 0, 2.3, 4.6].forEach((bz) => addBox(0, wallH - 0.06, bz, 18.0, 0.14, 0.20, [0.16, 0.22, 0.20]));
+    [-6.0, -3.0, 0, 3.0, 6.0].forEach((bx) => addBox(bx, wallH - 0.06, 0, 0.20, 0.14, 14.0, [0.16, 0.22, 0.20]));
+  } else if (id === 'library') {
+    addBox(0, wallH + 0.12, 0, 18.6, 0.24, 14.6, [0.56, 0.46, 0.36], { texture: 'parquet', emissive: 0.20 });
+    [-3.5, 0, 3.5].forEach((bz) => addBox(0, wallH - 0.08, bz, 18.0, 0.20, 0.34, darkWood));
+    addChandelier(-3.6, 0);
+    addChandelier(3.6, 0);
+  } else {
+    addBox(0, wallH + 0.12, 0, 18.6, 0.24, 14.6, [0.58, 0.48, 0.38], { texture: 'parquet', emissive: 0.20 });
+    [-3.5, 0, 3.5].forEach((bz) => addBox(0, wallH - 0.08, bz, 18.0, 0.20, 0.34, darkWood));
+    addChandelier(0, 0);
+  }
+
   // =========================================================
   // ROOM-SPECIFIC INTERACTIVE 3D PROPS
   // =========================================================
@@ -1382,6 +1417,7 @@ function clampCameraToWaiting(_roomId, target, eye, margin = 0.55) {
   const maxX = WAITING_ROOM_META.maxX - margin;
   const minZ = WAITING_ROOM_META.minZ + margin;
   const maxZ = WAITING_ROOM_META.maxZ - margin;
+  const maxY = 4.2 - 0.35;
 
   const dx = eye[0] - target[0];
   const dy = eye[1] - target[1];
@@ -1390,6 +1426,7 @@ function clampCameraToWaiting(_roomId, target, eye, margin = 0.55) {
   let t = 1.0;
   if (dx > 0.0001 && eye[0] > maxX) t = Math.min(t, (maxX - target[0]) / dx);
   if (dx < -0.0001 && eye[0] < minX) t = Math.min(t, (minX - target[0]) / dx);
+  if (dy > 0.0001 && eye[1] > maxY) t = Math.min(t, (maxY - target[1]) / dy);
   if (dz > 0.0001 && eye[2] > maxZ) t = Math.min(t, (maxZ - target[2]) / dz);
   if (dz < -0.0001 && eye[2] < minZ) t = Math.min(t, (minZ - target[2]) / dz);
 
@@ -1397,7 +1434,7 @@ function clampCameraToWaiting(_roomId, target, eye, margin = 0.55) {
 
   return [
     Math.max(WAITING_ROOM_META.minX + 0.4, Math.min(WAITING_ROOM_META.maxX - 0.4, target[0] + dx * t)),
-    Math.max(0.9, target[1] + dy * t),
+    Math.min(maxY, Math.max(0.9, target[1] + dy * t)),
     Math.max(WAITING_ROOM_META.minZ + 0.4, Math.min(WAITING_ROOM_META.maxZ - 0.4, target[2] + dz * t)),
   ];
 }
@@ -1491,6 +1528,19 @@ export function buildWaitingRoomGeometryList(_roomId, _roomState, _mission, time
   addSconce(8.7, 2.5, 2.8);
   addSconce(-4.4, 2.5, -6.7);
   addSconce(4.4, 2.5, -6.7);
+
+  // Solid coffered roof / ceiling slab + central chandelier
+  addBox(0, wallH + 0.12, 0, 18.6, 0.24, 14.6, [0.74, 0.68, 0.58], { emissive: 0.20 });
+  [-3.5, 0, 3.5].forEach((bz) => addBox(0, wallH - 0.08, bz, 18.0, 0.18, 0.32, walnut));
+  [-4.5, 4.5].forEach((bx) => addBox(bx, wallH - 0.08, 0, 0.32, 0.18, 14.0, walnut));
+  addCyl(0, wallH - 0.22, 0, 0.08, 0.44, 0.08, brass);
+  addCyl(0, wallH - 0.46, 0, 1.05, 0.10, 1.05, brass, { emissive: 0.25 });
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    addBox(Math.cos(a) * 0.46, wallH - 0.38, Math.sin(a) * 0.46, 0.12, 0.16, 0.12, amberGlow, {
+      emissive: 0.85,
+    });
+  }
 
   // North Grand Manor Entrance double doors + flanking pilasters + amber transom + welcome mat
   addBox(-1.05, 1.72, -6.96, 2.02, 3.44, 0.26, darkWood, { texture: 'wainscot' });

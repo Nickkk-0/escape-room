@@ -445,6 +445,7 @@ test('WAITING_ROOM_WORLD_MAP supports 12 spawns, collision, camera clamp, entran
 
   const cam = WAITING_ROOM_WORLD_MAP.clampCameraToRoom('waiting', [0, 1.35, 2.4], [0, 4.5, 11.0]);
   assert.ok(cam[0] >= -8.6 && cam[0] <= 8.6);
+  assert.ok(cam[1] <= 3.86);
   assert.ok(cam[2] >= -6.6 && cam[2] <= 6.6);
 
   assert.equal(WAITING_ROOM_WORLD_MAP.getNearbyInteractable('waiting', 0, -5.4)?.id, 'waiting-start');
@@ -459,4 +460,26 @@ test('WAITING_ROOM_WORLD_MAP supports 12 spawns, collision, camera clamp, entran
     colors.add(hex);
   }
   assert.ok(colors.size >= 3, 'Expected distinct coat colors across different player IDs');
+});
+
+test('Every Manor room and Waiting Room has a full solid roof and clamps camera below ceiling', () => {
+  const mission = generateMidnightWillMission('MIDNIGHT');
+  const state = createInitialMidnightWillState(mission);
+
+  for (const rm of MANOR_ROOMS) {
+    const geom = buildManorGeometryList(rm.id, state, mission, 1.0, []);
+    const hasRoof = geom.some(
+      (g) => g.shape === 'box' && g.pos[1] >= 4.2 && g.scale[0] >= 18 && g.scale[2] >= 14,
+    );
+    assert.equal(hasRoof, true, `Room ${rm.id} is missing a full roof slab`);
+
+    const cam = clampCameraToRoom(rm.id, [0, 1.35, 0], [0, 6.0, 2.0]);
+    assert.ok(cam[1] <= 3.86, `Camera Y (${cam[1]}) exceeded ceiling in ${rm.id}`);
+  }
+
+  const waitingGeom = WAITING_ROOM_WORLD_MAP.buildGeometryList('waiting', state, mission, 1.0);
+  const waitingHasRoof = waitingGeom.some(
+    (g) => g.shape === 'box' && g.pos[1] >= 4.2 && g.scale[0] >= 18 && g.scale[2] >= 14,
+  );
+  assert.equal(waitingHasRoof, true, 'Waiting Room is missing a full roof slab');
 });

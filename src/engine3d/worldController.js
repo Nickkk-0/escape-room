@@ -98,6 +98,7 @@ export class WorldController {
     this.remotePoses = new Map();
     this.speechBubbles = new Map();
     this.modalOpen = false;
+    this.pointerLocked = false;
 
     this.nearbyInteractable = null;
     this.lastPadTriggered = null;
@@ -161,6 +162,30 @@ export class WorldController {
     }
   }
 
+  requestPointerLock() {
+    if (this.modalOpen || this.destroyed) return;
+    const req = this.overlayCanvas?.requestPointerLock;
+    if (typeof req !== 'function') return;
+    try {
+      const maybePromise = req.call(this.overlayCanvas);
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {});
+      }
+    } catch {
+      // Ignore pointer lock rejection
+    }
+  }
+
+  exitPointerLock() {
+    if (document.pointerLockElement === this.overlayCanvas && typeof document.exitPointerLock === 'function') {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   setModalOpen(open) {
     this.modalOpen = Boolean(open);
     if (this.modalOpen) {
@@ -168,6 +193,7 @@ export class WorldController {
       this.touchMove.dx = 0;
       this.touchMove.dz = 0;
       this.camera.pointerId = null;
+      this.exitPointerLock();
     }
   }
 
@@ -326,21 +352,50 @@ export class WorldController {
       this.keys.delete(e.code);
     };
 
+    this.onPointerLockChangeBound = () => {
+      this.pointerLocked = document.pointerLockElement === this.overlayCanvas;
+      this.overlayCanvas.classList.toggle('pointer-locked', this.pointerLocked);
+      if (this.pointerLocked) {
+        this.camera.pointerId = null;
+      }
+    };
+
+    this.onMouseMoveBound = (e) => {
+      if (!this.pointerLocked || this.modalOpen) return;
+      const dx = Math.max(-120, Math.min(120, e.movementX || 0));
+      const dy = Math.max(-120, Math.min(120, e.movementY || 0));
+      this.camera.yaw -= dx * 0.0028;
+      this.camera.pitch = Math.min(0.95, Math.max(-0.18, this.camera.pitch + dy * 0.0024));
+    };
+
     this.onPointerDownBound = (e) => {
-      if (this.modalOpen || this.camera.pointerId !== null) return;
+      if (this.modalOpen) return;
+      if (e.pointerType === 'mouse') {
+        if (!this.pointerLocked) {
+          this.requestPointerLock();
+          // Keep drag fallback active in case pointer lock is blocked by browser/iframe
+          if (this.camera.pointerId === null) {
+            this.camera.pointerId = e.pointerId;
+            this.camera.lastX = e.clientX;
+            this.camera.lastY = e.clientY;
+          }
+        }
+        return;
+      }
+      if (this.camera.pointerId !== null) return;
       this.camera.pointerId = e.pointerId;
       this.camera.lastX = e.clientX;
       this.camera.lastY = e.clientY;
     };
 
     this.onPointerMoveBound = (e) => {
-      if (e.pointerId !== this.camera.pointerId) return;
+      if (this.pointerLocked || e.pointerId !== this.camera.pointerId) return;
       const dx = e.clientX - this.camera.lastX;
       const dy = e.clientY - this.camera.lastY;
       this.camera.lastX = e.clientX;
       this.camera.lastY = e.clientY;
       this.camera.yaw -= dx * 0.0065;
-      this.camera.pitch = Math.min(1.05, Math.max(0.18, this.camera.pitch + dy * 0.005));
+      this.camera.pitch = Math.min(0.95, Math.max(-0.18, this.camera.pitch + dy * 0.005));
     };
 
     this.onPointerUpBound = (e) => {
@@ -356,6 +411,8 @@ export class WorldController {
 
     window.addEventListener('keydown', this.onKeyDownBound);
     window.addEventListener('keyup', this.onKeyUpBound);
+    document.addEventListener('pointerlockchange', this.onPointerLockChangeBound);
+    window.addEventListener('mousemove', this.onMouseMoveBound);
     this.overlayCanvas.addEventListener('pointerdown', this.onPointerDownBound);
     window.addEventListener('pointermove', this.onPointerMoveBound);
     window.addEventListener('pointerup', this.onPointerUpBound);
@@ -762,6 +819,53 @@ export class WorldController {
     if (this.showMiniMap && w >= 640) {
       this.drawMiniMap(ctx, w, h, allCharacters);
     }
+
+    // 4. Center-screen Crosshair (crisp when pointer-locked, subtle when unlocked on desktop)
+    if (!this.modalOpen && (this.pointerLocked || w >= 640)) {
+      this.drawCrosshair(ctx, w, h);
+    }
+  }
+
+  drawCrosshair(ctx, viewW, viewH) {
+    const cx = Math.round(viewW / 2) + 0.5;
+    const cy = Math.round(viewH / 2) + 0.5;
+    const locked = this.pointerLocked;
+    const gap = locked ? 5 : 6;
+    const arm = locked ? 7 : 6;
+
+    ctx.save();
+    ctx.globalAlpha = locked ? 0.92 : 0.45;
+    ctx.lineCap = 'round';
+
+    const drawArms = (strokeStyle, lineWidth) => {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(cx - gap - arm, cy);
+      ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy);
+      ctx.lineTo(cx + gap + arm, cy);
+      ctx.moveTo(cx, cy - gap - arm);
+      ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap);
+      ctx.lineTo(cx, cy + gap + arm);
+      ctx.stroke();
+    };
+
+    // Dark outline for high contrast over any room surface
+    drawArms('rgba(6, 10, 18, 0.78)', 3.2);
+    drawArms(this.nearbyInteractable ? '#f5c25b' : '#f4f7fb', 1.6);
+
+    // Center dot
+    ctx.fillStyle = 'rgba(6, 10, 18, 0.78)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = this.nearbyInteractable ? '#f5c25b' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   drawMiniMap(ctx, viewW, viewH, allCharacters) {
@@ -844,6 +948,7 @@ export class WorldController {
 
   destroy() {
     this.destroyed = true;
+    this.exitPointerLock();
     if (this.initTimers) {
       this.initTimers.forEach((id) => window.clearTimeout(id));
       this.initTimers = [];
@@ -855,6 +960,8 @@ export class WorldController {
     window.removeEventListener('resize', this.onResizeBound);
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('keyup', this.onKeyUpBound);
+    document.removeEventListener('pointerlockchange', this.onPointerLockChangeBound);
+    window.removeEventListener('mousemove', this.onMouseMoveBound);
     this.overlayCanvas.removeEventListener('pointerdown', this.onPointerDownBound);
     window.removeEventListener('pointermove', this.onPointerMoveBound);
     window.removeEventListener('pointerup', this.onPointerUpBound);

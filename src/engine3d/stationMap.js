@@ -216,6 +216,7 @@ export function clampCameraToRoom(roomId, target, eye, margin = 0.55) {
   const maxX = meta.maxX - margin;
   const minZ = meta.minZ + margin;
   const maxZ = meta.maxZ - margin;
+  const maxY = (meta.id === 'launchbay' ? 5.2 : 4.0) - 0.35;
 
   const dx = eye[0] - target[0];
   const dy = eye[1] - target[1];
@@ -224,6 +225,7 @@ export function clampCameraToRoom(roomId, target, eye, margin = 0.55) {
   let t = 1.0;
   if (dx > 0.0001 && eye[0] > maxX) t = Math.min(t, (maxX - target[0]) / dx);
   if (dx < -0.0001 && eye[0] < minX) t = Math.min(t, (minX - target[0]) / dx);
+  if (dy > 0.0001 && eye[1] > maxY) t = Math.min(t, (maxY - target[1]) / dy);
   if (dz > 0.0001 && eye[2] > maxZ) t = Math.min(t, (maxZ - target[2]) / dz);
   if (dz < -0.0001 && eye[2] < minZ) t = Math.min(t, (minZ - target[2]) / dz);
 
@@ -231,7 +233,7 @@ export function clampCameraToRoom(roomId, target, eye, margin = 0.55) {
 
   return [
     Math.max(meta.minX + 0.4, Math.min(meta.maxX - 0.4, target[0] + dx * t)),
-    Math.max(0.9, target[1] + dy * t),
+    Math.min(maxY, Math.max(0.9, target[1] + dy * t)),
     Math.max(meta.minZ + 0.4, Math.min(meta.maxZ - 0.4, target[2] + dz * t)),
   ];
 }
@@ -452,7 +454,7 @@ export function buildStationGeometryList(roomId, roomState, mission, timeSec = 0
   const meta = getRoomMeta(roomId);
   const id = meta.id;
   const items = [];
-  const wallH = 4.0;
+  const wallH = id === 'launchbay' ? 5.2 : 4.0;
   const wallColor = [0.22, 0.28, 0.36];
   const wallTrim = [0.28, 0.35, 0.44];
   const floorColor = [0.30, 0.36, 0.44];
@@ -491,7 +493,7 @@ export function buildStationGeometryList(roomId, roomState, mission, timeSec = 0
   if (getNextRoomId(id)) {
     addWallSeg(-9, -2.2, -7.15, -6.85);
     addWallSeg(2.2, 9, -7.15, -6.85);
-    addWallSeg(-2.2, 2.2, -7.15, -6.85, 0.6, 3.4, wallTrim); // Header above door
+    addWallSeg(-2.2, 2.2, -7.15, -6.85, wallH - 3.4, 3.4, wallTrim); // Header above door
 
     // Sliding Exit Airlock door
     const exitDoorX = solved ? -4.4 : 0;
@@ -506,12 +508,17 @@ export function buildStationGeometryList(roomId, roomState, mission, timeSec = 0
   if (getPrevRoomId(id)) {
     addWallSeg(-9, -2.2, 6.85, 7.15);
     addWallSeg(2.2, 9, 6.85, 7.15);
-    addWallSeg(-2.2, 2.2, 6.85, 7.15, 0.6, 3.4, wallTrim);
+    addWallSeg(-2.2, 2.2, 6.85, 7.15, wallH - 3.4, 3.4, wallTrim);
     addBox(0, 1.75, 7.0, 4.3, 3.5, 0.24, [0.20, 0.25, 0.32]);
     addBox(0, 2.2, 6.85, 2.8, 0.18, 0.08, [0.58, 0.68, 0.78], { emissive: 0.5 });
   } else {
     addWallSeg(-9, 9, 6.85, 7.15);
   }
+
+  // Solid ceiling / roof slab + overhead lighting strips
+  addBox(0, wallH + 0.12, 0, 18.6, 0.24, 14.6, [0.24, 0.30, 0.38], { texture: 'hull', emissive: 0.18 });
+  addBox(-4.5, wallH - 0.04, 0, 0.32, 0.08, 11.2, [0.78, 0.88, 0.96], { emissive: 0.68 });
+  addBox(4.5, wallH - 0.04, 0, 0.32, 0.08, 11.2, [0.78, 0.88, 0.96], { emissive: 0.68 });
 
   // Console pedestals in current room
   for (const item of INTERACTABLES) {

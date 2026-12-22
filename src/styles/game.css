@@ -25,6 +25,11 @@
 .world-overlay {
   z-index: 2;
   touch-action: none;
+  cursor: crosshair;
+}
+
+.world-overlay.pointer-locked {
+  cursor: none;
 }
 
 /* Airlock Fade Curtain & Room Entry Banner */

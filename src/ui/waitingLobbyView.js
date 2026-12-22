@@ -114,7 +114,7 @@ export function mountWaitingLobbyView(
       <!-- Bottom-Right Controls & Start Button -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          WASD Move · Space Jump · Drag Look · Q/R Cam · F Wave
+          Click View to Look (Esc Cursor) · WASD Move · Space Jump · Q/R Cam · F Wave
         </div>
         <div id="waiting-start-wrap"></div>
       </div>
