@@ -93,6 +93,7 @@ export class WorldController {
     onDropItem,
     onStepLaunchPad,
     onRoomChange,
+    onZoneChange,
     onSendPose,
     onCameraModeChange,
   }) {
@@ -117,6 +118,7 @@ export class WorldController {
     this.onDropItem = onDropItem || (() => {});
     this.onStepLaunchPad = onStepLaunchPad || (() => {});
     this.onRoomChange = onRoomChange || (() => {});
+    this.onZoneChange = onZoneChange || (() => {});
     this.onSendPose = onSendPose || (() => {});
     this.onCameraModeChange = onCameraModeChange || (() => {});
 
@@ -336,8 +338,13 @@ export class WorldController {
     const yaw = this.cameraMode === 'first' ? this.camera.yaw : this.local.yaw;
     const rawX = this.local.x - Math.sin(yaw) * 0.85;
     const rawZ = this.local.z - Math.cos(yaw) * 0.85;
-    const x = Number(Math.max(-8.2, Math.min(8.2, rawX)).toFixed(2));
-    const z = Number(Math.max(-6.2, Math.min(6.2, rawZ)).toFixed(2));
+    const meta = this.worldMap.getRoomMeta(this.currentRoomId);
+    const minX = (meta?.minX ?? -9) + 0.4;
+    const maxX = (meta?.maxX ?? 9) - 0.4;
+    const minZ = (meta?.minZ ?? -7) + 0.4;
+    const maxZ = (meta?.maxZ ?? 7) - 0.4;
+    const x = Number(Math.max(minX, Math.min(maxX, rawX)).toFixed(2));
+    const z = Number(Math.max(minZ, Math.min(maxZ, rawZ)).toFixed(2));
     return { roomId: this.currentRoomId, x, z };
   }
 
@@ -743,8 +750,17 @@ export class WorldController {
       if (rp.speed > 0.1) rp.walkCycle += dt * 10.5;
     }
 
-    // Auto-transition when walking straight through an unlocked Exit Door
-    if (!this.modalOpen && now >= this.transitionCooldownUntil) {
+    // Track live quadrant zone in single-room multi-area maps
+    if (this.worldMap.getZoneAt) {
+      const zone = this.worldMap.getZoneAt(this.local.x, this.local.z);
+      if (zone && zone.id !== this.currentZone?.id) {
+        this.currentZone = zone;
+        this.onZoneChange(zone);
+      }
+    }
+
+    // Auto-transition when walking straight through an unlocked Exit Door (multi-room maps only)
+    if (this.worldMap.rooms.length > 1 && !this.modalOpen && now >= this.transitionCooldownUntil) {
       const nextRoomId = this.worldMap.getExitTrigger(
         this.currentRoomId,
         this.local.x,
@@ -945,7 +961,7 @@ export class WorldController {
     );
     for (const s of signs) {
       const pt = projectToScreen([s.x, s.y, s.z], viewProj, w, h);
-      if (!pt || pt.depth > 28) continue;
+      if (!pt || pt.depth > (s.range || 28)) continue;
       const sy = Math.max(76, pt.y);
       ctx.save();
       ctx.font = '700 12px "IBM Plex Mono", monospace';
@@ -1078,16 +1094,48 @@ export class WorldController {
     ctx.fill();
     ctx.stroke();
 
-    const toMapX = (x) => mx + 12 + ((x + 9) / 18) * (mapW - 24);
-    const toMapY = (z) => my + 14 + ((z + 7) / 14) * (mapH - 24);
+    const minX = meta.minX ?? -9;
+    const maxX = meta.maxX ?? 9;
+    const minZ = meta.minZ ?? -7;
+    const maxZ = meta.maxZ ?? 7;
+    const spanX = Math.max(1, maxX - minX);
+    const spanZ = Math.max(1, maxZ - minZ);
+    const toMapX = (x) => mx + 12 + ((x - minX) / spanX) * (mapW - 24);
+    const toMapY = (z) => my + 14 + ((z - minZ) / spanZ) * (mapH - 24);
 
     // Room Floor Outline
-    const rx = toMapX(-9);
-    const ry = toMapY(-7);
-    const rw = toMapX(9) - rx;
-    const rh = toMapY(7) - ry;
+    const rx = toMapX(minX);
+    const ry = toMapY(minZ);
+    const rw = toMapX(maxX) - rx;
+    const rh = toMapY(maxZ) - ry;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fillRect(rx, ry, rw, rh);
+
+    // Optional quadrant zones & interior dividers (e.g. Vance Manor Hall)
+    const zoneColorById = new Map();
+    if (Array.isArray(this.worldMap.zones) && this.worldMap.zones.length) {
+      for (const z of this.worldMap.zones) {
+        zoneColorById.set(z.id, z.color);
+        ctx.save();
+        ctx.globalAlpha = 0.14;
+        ctx.fillStyle = z.color;
+        const zx = toMapX(z.minX);
+        const zy = toMapY(z.minZ);
+        ctx.fillRect(zx, zy, toMapX(z.maxX) - zx, toMapY(z.maxZ) - zy);
+        ctx.restore();
+      }
+    }
+    if (Array.isArray(this.worldMap.dividers) && this.worldMap.dividers.length) {
+      ctx.fillStyle = 'rgba(232, 164, 53, 0.72)';
+      for (const d of this.worldMap.dividers) {
+        const dx = toMapX(d.minX);
+        const dy = toMapY(d.minZ);
+        const dw = Math.max(1.8, toMapX(d.maxX) - dx);
+        const dh = Math.max(1.8, toMapY(d.maxZ) - dy);
+        ctx.fillRect(dx, dy, dw, dh);
+      }
+    }
+
     ctx.strokeStyle = meta.color;
     ctx.lineWidth = 1.4;
     ctx.strokeRect(rx, ry, rw, rh);
@@ -1107,8 +1155,8 @@ export class WorldController {
     // Interactables in Current Room
     for (const item of this.worldMap.interactables) {
       if (item.roomId !== this.currentRoomId) continue;
-      ctx.fillStyle = meta.color;
-      ctx.fillRect(toMapX(item.x) - 3, toMapY(item.z) - 3, 6, 6);
+      ctx.fillStyle = (item.zoneId && zoneColorById.get(item.zoneId)) || meta.color;
+      ctx.fillRect(toMapX(item.x) - 2.5, toMapY(item.z) - 2.5, 5, 5);
     }
 
     // Launch Pads if present in active worldMap

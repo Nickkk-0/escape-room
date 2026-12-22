@@ -1,4 +1,4 @@
-# Escape Room — 3D Multi-Room Co-op Mysteries
+# Escape Room — 3D Co-op Mysteries
 
 Play real-time 3D multiplayer escape rooms straight in your browser with zero backend servers and zero installation.
 
@@ -6,26 +6,27 @@ Play real-time 3D multiplayer escape rooms straight in your browser with zero ba
 
 ---
 
-## Featured Playable Room: *The Midnight Will* (20-Minute Express Edition)
+## Featured Playable Room: *The Midnight Will* (Single-Room Detective Case)
 
-At **11:30 PM** on his 70th birthday, billionaire clockmaker **Lord Arthur Vance** is found poisoned inside his locked study. Anticipating murder, Vance rigged Vance Manor's 4 central rooms with a **20-minute security lockdown**.
+At **11:30 PM** on his 70th birthday, billionaire clockmaker **Lord Arthur Vance** is found poisoned in his study. Explore **one unified 36m × 28m Victorian Manor Hall** divided into **4 open detective areas**—all accessible from the start with 5-meter archways and low half-walls for full co-op sightlines:
 
-Everyone plays equally with just their player name—no roles and no separate teams—and full shared access to the **Case Brief** and **Case File**. Work together across **Puzzle A** and **Puzzle B**, then unlock **Puzzle C** in each of the 4 isolated 3D manor rooms:
+1. **Area 1 (SW) — Detective Area**: Crime Scene Tea Tray & Coroner's Report, UV Flashlight pickup, Detective Case Board & Suspect Alibis, and the **Final Will Safe**.
+2. **Area 2 (NW) — Greenhouse**: Three glowing poison plant jars (Foxglove, Hemlock, Belladonna), Vance's Experiment Clipboard, Brass Balance Scale, and the Experiment Cabinet.
+3. **Area 3 (NE) — Kitchen**: Scrubbed Counter & Sink (UV residue trail & medical glove smudges), 4 Unmarked Bottles, Cast-Iron Stove brew test, and the Pantry Lockbox.
+4. **Area 4 (SE) — Study & Fireplace**: Brass Fireplace Tongs, Stone Fireplace embers (Charred Letter Half #2), Mahogany Study Desk (UV ink & Strongbox), and the **Fast Mantel Clock** with its hidden compartment.
 
-1. **Room 1 — The Grand Foyer**: Coat-Check Box & Guestbook, Suspect Portraits & Parlor Cryptex, and the Grandfather Clock.
-2. **Room 2 — The Glass Conservatory**: Missing Grams Scale, Red-Filter Blueprint (draggable ruby lens), and the 4-Valve Terrarium.
-3. **Room 3 — The Library & Apothecary**: Quick Alibi Board & Manor Floor Plan, 4-Vial Toxicology Check, and the Secret Revolving Bookcase.
-4. **Room 4 — Lord Vance's Study**: Two-Piece Embezzlement Ledger with UV Flashlight reveal, Fast Mantel Clock, and the **Final Testament Safe**.
+Work together across all 4 open areas within **20 minutes** to prove **WHO** (Killer), **HOW** (Poison), **WHY** (Motive), and **WHERE** (Hiding Place), then unlock the Final Will Safe!
 
-Prove **The Killer**, **The Poison**, **The Motive**, and **The Hiding Place** before the 20-minute lockdown expires!
+See [PUZZLE_GUIDE.md](./PUZZLE_GUIDE.md) for the complete walkthrough and solution reference.
 
 ### Key Features
-- **3D Walkable Waiting Room Lobby**: Hosting a multiplayer room teleports you straight into Vance Manor's Waiting Room parlor where your 3D character appears with just your name above your head. Joining players appear right beside you to walk, jump, wave, and chat until the host starts the investigation (via the button or `[E]` at the Manor Entrance doors).
-- **Instant Solo Investigation**: Choosing **Play Solo Investigation** skips the waiting room and drops you straight into Room 1 (*The Grand Foyer*).
-- **Themeable 3D Engine (`src/engine3d/`)**: Isolated Victorian manor rooms with procedural marble, parquet, wainscoting, glass mullion, and bookshelf textures, a moonlit sky, animated Grandfather Clock pendulum, flickering fireplace embers, sliding wall panels, and blocky Roblox-style avatars.
-- **Evidence Chain & Auto-Updating Case File**: Items recovered in earlier rooms (such as the **UV Flashlight** from Room 1 and **Torn Audit Fragment #1** from Room 2) persist inside your **Case File** drawer for Room 4, alongside auto-logged deductions and 3-tier per-puzzle hints.
-- **1 to 12+ Players (Serverless P2P)**: Share a 6-character Room Code, invite URL (`?join=CODE`), or QR code. Every player is equal with just their name and distinct coat color accent.
-- **Desktop & Mobile/iPad Controls**: `WASD`/Arrows to walk, `Space` to jump, drag to look, `Q`/`R` to turn camera, `E` to inspect, `F` to wave, `Tab` for Case File, plus an auto-activating virtual touch joystick on phones and tablets.
+- **Unified Single-Room 3D Hall (`36m × 28m`)**: No loading curtains or locked doors between quadrants—split up across all 4 areas immediately, watch your teammates move through the 5m archways, and track live area names (`Vance Manor · Greenhouse`) and teammate locations (`Alex (Kitchen) · Sam (Study & Fireplace)`) in the HUD and 4-quadrant mini-map.
+- **3D Walkable Waiting Room Lobby**: Hosting a multiplayer room teleports you straight into Vance Manor's Waiting Room parlor where your 3D character appears with your name above your head. Joining players walk, jump, wave, and chat until the host begins the investigation.
+- **Instant Solo Investigation**: Choosing **Play Solo Investigation** skips the waiting room and drops you straight into the Detective Area (SW).
+- **Live UV Flashlight & Interactive 3D Props**: Pick up the shared UV Flashlight (`[U]` to toggle beam, `[G]` to drop) to reveal glowing botanical residue on the Kitchen Counter and invisible ink on the Study Desk. Carry plant jars to the Brass Balance Scale, test unmarked bottles over the Kitchen Stove, and rescue burning evidence with Brass Fireplace Tongs.
+- **4 Case Pillars & 6 Area-Grouped Hints**: Top HUD pips track `WHO`, `HOW`, `WHY`, and `WHERE` live, and all 6 progressive 3-tier hints are available immediately grouped by area.
+- **1 to 12+ Players (Serverless P2P)**: Share a 6-character Room Code, invite URL (`?join=CODE`), or QR code.
+- **Desktop & Mobile/iPad Controls**: `WASD`/Arrows to walk, `Space` to jump, drag to look, `Q`/`R` to turn camera, `E` to interact/pick up, `U` to toggle UV beam, `G` to drop item, `F` to wave, `Tab` for Case File, plus an auto-activating virtual touch joystick on phones and tablets.
 
 ---
 

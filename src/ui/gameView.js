@@ -182,10 +182,12 @@ export function mountGameView(
     if (banner) {
       if (bannerTimer) window.clearTimeout(bannerTimer);
       banner.style.setProperty('--room-accent', roomMeta.color || '#e8a435');
-      const totalRooms = String(worldMap.rooms.length).padStart(2, '0');
-      const curIdx = String(roomMeta.index).padStart(2, '0');
+      const isSingleHall = worldMap.rooms.length === 1;
+      const kicker = isSingleHall
+        ? (roomMeta.subtitle || 'UNIFIED HALL').toUpperCase()
+        : `ROOM ${String(roomMeta.index || 1).padStart(2, '0')} / ${String(worldMap.rooms.length).padStart(2, '0')}`;
       banner.innerHTML = `
-        <div class="room-banner-kicker">ROOM ${curIdx} / ${totalRooms}</div>
+        <div class="room-banner-kicker">${escapeHtml(kicker)}</div>
         <div class="room-banner-title">${escapeHtml(roomMeta.name)}</div>
         <div class="room-banner-sub">${escapeHtml(roomMeta.cue || roomMeta.solCue || '')}</div>
       `;
@@ -208,10 +210,13 @@ export function mountGameView(
       if (roomPlugin.handleDirectInteract) {
         const directPayload = roomPlugin.handleDirectInteract(hotspotId, session.roomState, session.mission, myId);
         if (directPayload) {
-          const payloadWithLoc =
-            directPayload.type === 'PICKUP_ITEM' || directPayload.type === 'CONS_PICKUP_LIBRARY_KEY'
-              ? { ...directPayload, dropLoc: world.getDropLocation() }
-              : directPayload;
+          const needsDropLoc =
+            directPayload.type === 'PICKUP_ITEM' ||
+            directPayload.type === 'STUDY_TAKE_VIAL' ||
+            directPayload.type === 'STUDY_RESCUE_LETTER2';
+          const payloadWithLoc = needsDropLoc
+            ? { ...directPayload, dropLoc: world.getDropLocation() }
+            : directPayload;
           onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: payloadWithLoc });
           return;
         }
@@ -223,13 +228,17 @@ export function mountGameView(
     },
     onToggleUv: () => {
       if (roomPlugin.id === 'midnight-will') {
-        onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'TOGGLE_UV' } });
+        onDispatch({
+          type: 'ROOM_ACTION',
+          playerId: myId,
+          payload: { type: 'TOGGLE_UV', x: world.local.x, z: world.local.z },
+        });
       }
     },
     onDropItem: (dropLoc) => {
       if (roomPlugin.id === 'midnight-will') {
         const loc = dropLoc || world.getDropLocation();
-        onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM', ...loc } });
+        onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM', dropLoc: loc, ...loc } });
       }
     },
     onStepLaunchPad: (padId) => {
@@ -251,7 +260,19 @@ export function mountGameView(
       onDispatch({
         type: 'SET_SECTOR',
         playerId: myId,
-        sectorId: roomMeta.id,
+        sectorId: world.currentZone?.id || roomMeta.id,
+      });
+    },
+    onZoneChange: (zone) => {
+      if (!zone) return;
+      const roomLbl = root.querySelector('#hud-current-room');
+      const roomLed = root.querySelector('#hud-room-led');
+      if (roomLbl) roomLbl.textContent = `Vance Manor · ${zone.name}`;
+      if (roomLed) roomLed.style.background = zone.color || '';
+      onDispatch({
+        type: 'SET_SECTOR',
+        playerId: myId,
+        sectorId: zone.id,
       });
     },
     onSendPose,
@@ -298,19 +319,16 @@ export function mountGameView(
     bar.hidden = false;
     const prettyNames = {
       'uv-flashlight': 'UV Flashlight',
-      'pendulum-key': 'Pendulum Key & Weight',
-      'jar-foxglove': 'Foxglove Jar',
-      'jar-hemlock': 'Hemlock Jar',
-      'jar-belladonna': 'Belladonna Jar',
-      'library-key': 'Brass Library Key',
-      'vial-1': 'Unlabeled Vial #1',
-      'vial-2': 'Unlabeled Vial #2',
-      'vial-3': 'Unlabeled Vial #3',
-      'vial-4': 'Unlabeled Vial #4',
-      'book-gold': 'Gold Book',
-      'book-emerald': 'Emerald Book',
+      'jar-foxglove': 'Foxglove Plant Jar',
+      'jar-hemlock': 'Hemlock Plant Jar',
+      'jar-belladonna': 'Belladonna Plant Jar',
+      'bottle-1': 'Unmarked Bottle #1',
+      'bottle-2': 'Unmarked Bottle #2',
+      'bottle-3': 'Unmarked Bottle #3',
+      'bottle-4': 'Unmarked Bottle #4',
       'fireplace-tongs': 'Brass Fireplace Tongs',
-      'audit-frag-2': 'Charred Fragment #2',
+      'letter-half-2': 'Charred Letter Half #2',
+      'jc-vial': 'Empty Foxglove Vial ("J.C.")',
       'signed-will': 'Signed Will & Exit Key',
     };
     lbl.textContent = `Holding: ${prettyNames[heldId] || heldId}`;
@@ -326,8 +344,15 @@ export function mountGameView(
 
   function renderTopHud() {
     const curMeta = worldMap.getRoomMeta(world.currentRoomId);
+    const liveZone = worldMap.getZoneAt ? worldMap.getZoneAt(world.local.x, world.local.z) : null;
     const roomLbl = root.querySelector('#hud-current-room');
-    if (roomLbl) roomLbl.textContent = curMeta.name;
+    const roomLed = root.querySelector('#hud-room-led');
+    if (roomLbl) {
+      roomLbl.textContent = liveZone ? `Vance Manor · ${liveZone.name}` : curMeta.name;
+    }
+    if (roomLed && liveZone?.color) {
+      roomLed.style.background = liveZone.color;
+    }
 
     const pipsEl = root.querySelector('#hud-pips');
     if (pipsEl && session.roomState) {
@@ -341,17 +366,29 @@ export function mountGameView(
     if (crewLocEl) {
       const connected = session.players.filter((p) => p.connected !== false);
       if (connected.length > 1) {
-        const counts = new Map();
-        for (const p of connected) {
-          const rid = p.id === myId ? world.currentRoomId : p.sectorId || defaultRoomId;
-          const rm = worldMap.getRoomMeta(rid);
-          counts.set(rm.code, (counts.get(rm.code) || 0) + 1);
+        if (worldMap.getZoneAt) {
+          const others = connected.filter((p) => p.id !== myId);
+          const list = (others.length ? others : connected).map((p) => {
+            const zId = p.id === myId ? liveZone?.id || 'detective' : p.sectorId || 'detective';
+            const zMeta = (worldMap.zones || []).find((z) => z.id === zId);
+            const areaName = zMeta ? zMeta.name : worldMap.getRoomMeta(zId).name;
+            return `${p.name} (${areaName})`;
+          });
+          crewLocEl.hidden = false;
+          crewLocEl.textContent = list.join(' · ');
+        } else {
+          const counts = new Map();
+          for (const p of connected) {
+            const rid = p.id === myId ? world.currentRoomId : p.sectorId || defaultRoomId;
+            const rm = worldMap.getRoomMeta(rid);
+            counts.set(rm.code, (counts.get(rm.code) || 0) + 1);
+          }
+          const summary = Array.from(counts.entries())
+            .map(([code, n]) => `${n} in ${code}`)
+            .join(' · ');
+          crewLocEl.hidden = false;
+          crewLocEl.textContent = summary;
         }
-        const summary = Array.from(counts.entries())
-          .map(([code, n]) => `${n} in ${code}`)
-          .join(' · ');
-        crewLocEl.hidden = false;
-        crewLocEl.textContent = summary;
       } else {
         crewLocEl.hidden = true;
       }
@@ -729,20 +766,24 @@ export function mountGameView(
   });
   root.querySelector('#hud-uv-btn')?.addEventListener('click', () => {
     if (roomPlugin.id === 'midnight-will') {
-      onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'TOGGLE_UV' } });
+      onDispatch({
+        type: 'ROOM_ACTION',
+        playerId: myId,
+        payload: { type: 'TOGGLE_UV', x: world.local.x, z: world.local.z },
+      });
     }
   });
   root.querySelector('#hud-drop-btn')?.addEventListener('click', () => {
     if (roomPlugin.id === 'midnight-will') {
       const loc = world.getDropLocation();
-      onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM', ...loc } });
+      onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: { type: 'DROP_ITEM', dropLoc: loc, ...loc } });
     }
   });
   root.querySelector('#btn-wave-emote')?.addEventListener('click', () => {
     world.triggerWave();
   });
   root.querySelector('#btn-ping-help')?.addEventListener('click', () => {
-    onDispatch({ type: 'PING_SECTOR', playerId: myId, sectorId: world.currentRoomId });
+    onDispatch({ type: 'PING_SECTOR', playerId: myId, sectorId: world.currentZone?.id || world.currentRoomId });
   });
   root.querySelector('#btn-toggle-chat')?.addEventListener('click', (e) => {
     chatCollapsed = !chatCollapsed;
