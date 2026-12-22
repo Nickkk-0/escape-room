@@ -295,6 +295,22 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
   if (!next.uvOnByPlayer) next.uvOnByPlayer = {};
   if (!Array.isArray(next.droppedItems)) next.droppedItems = [];
 
+  const validRooms = new Set(MANOR_ROOMS.map((r) => r.id));
+  const autoDropHeldUv = (fallbackRoomId = 'foyer', fallbackX = 0, fallbackZ = 0) => {
+    if (next.heldItems[playerId] !== 'uv-flashlight') return false;
+    const loc = action.dropLoc || action;
+    const roomId = validRooms.has(loc.roomId) ? loc.roomId : fallbackRoomId;
+    const rawX = Number.isFinite(Number(loc.x)) ? Number(loc.x) : fallbackX;
+    const rawZ = Number.isFinite(Number(loc.z)) ? Number(loc.z) : fallbackZ;
+    const x = Number(Math.max(-8.4, Math.min(8.4, rawX)).toFixed(2));
+    const z = Number(Math.max(-6.4, Math.min(6.4, rawZ)).toFixed(2));
+    next.heldItems[playerId] = null;
+    next.uvOnByPlayer[playerId] = false;
+    next.droppedItems = next.droppedItems.filter((d) => d.itemId !== 'uv-flashlight');
+    next.droppedItems.push({ itemId: 'uv-flashlight', roomId, x, z, droppedBy: actor });
+    return true;
+  };
+
   switch (action.type) {
     // =====================================================
     // SHARED 3D HELD ITEMS & UV FLASHLIGHT
@@ -303,10 +319,21 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       const itemId = String(action.itemId || '');
       if (!HELD_ITEM_LABELS[itemId]) return { roomState };
 
-      // Remove from floor if it was dropped there
-      next.droppedItems = next.droppedItems.filter((d) => d.itemId !== itemId);
-
       if (itemId === 'uv-flashlight') {
+        const otherHolder = Object.entries(next.heldItems).find(
+          ([pid, held]) => pid !== playerId && held === 'uv-flashlight',
+        );
+        if (otherHolder) {
+          return {
+            roomState: next,
+            sound: 'error',
+            toast: { tone: 'amber', text: 'Another player is already holding the UV Flashlight!' },
+          };
+        }
+
+        // Remove from floor if it was dropped there
+        next.droppedItems = next.droppedItems.filter((d) => d.itemId !== 'uv-flashlight');
+
         const firstFind = !next.uvFlashlightFound;
         next.uvFlashlightFound = true;
         next.heldItems[playerId] = 'uv-flashlight';
@@ -343,19 +370,29 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
         };
       }
 
+      // Remove picked item from floor if it was dropped there
+      next.droppedItems = next.droppedItems.filter((d) => d.itemId !== itemId);
+
+      // Auto-drop the single UV Flashlight at the player's feet when picking up another item
+      const droppedUv = autoDropHeldUv();
       next.heldItems[playerId] = itemId;
       next.uvOnByPlayer[playerId] = false;
       return {
         roomState: next,
         sound: 'click',
-        toast: { tone: 'amber', text: `Picked up ${HELD_ITEM_LABELS[itemId]}.` },
+        ...(droppedUv ? { logs: [`${actor} set down the UV Flashlight to pick up ${HELD_ITEM_LABELS[itemId]}.`] } : {}),
+        toast: {
+          tone: 'amber',
+          text: droppedUv
+            ? `Picked up ${HELD_ITEM_LABELS[itemId]} (UV Flashlight dropped at your feet).`
+            : `Picked up ${HELD_ITEM_LABELS[itemId]}.`,
+        },
       };
     }
 
     case 'DROP_ITEM': {
       const cur = next.heldItems[playerId];
       if (!cur) return { roomState };
-      const validRooms = new Set(MANOR_ROOMS.map((r) => r.id));
       const roomId = validRooms.has(action.roomId) ? action.roomId : 'foyer';
       const rawX = Number.isFinite(Number(action.x)) ? Number(action.x) : 0;
       const rawZ = Number.isFinite(Number(action.z)) ? Number(action.z) : 0;
@@ -384,20 +421,32 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           toast: { tone: 'crimson', text: 'Find the loose UV Flashlight in Room 1 (The Grand Foyer) first!' },
         };
       }
-      const droppedUv = next.droppedItems.find((d) => d.itemId === 'uv-flashlight');
-      if (droppedUv && next.heldItems[playerId] !== 'uv-flashlight') {
+      if (next.heldItems[playerId] !== 'uv-flashlight') {
+        const droppedUv = next.droppedItems.find((d) => d.itemId === 'uv-flashlight');
+        if (droppedUv) {
+          return {
+            roomState: next,
+            sound: 'error',
+            toast: { tone: 'amber', text: 'The UV Flashlight is on the floor — walk over and press [E] to pick it up!' },
+          };
+        }
+        const otherHolder = Object.entries(next.heldItems).find(
+          ([pid, held]) => pid !== playerId && held === 'uv-flashlight',
+        );
+        if (otherHolder) {
+          return {
+            roomState: next,
+            sound: 'error',
+            toast: { tone: 'amber', text: 'Another player is holding the UV Flashlight — ask them to drop it with [G]!' },
+          };
+        }
         return {
           roomState: next,
           sound: 'error',
-          toast: { tone: 'amber', text: 'The UV Flashlight is on the floor — walk over and press [E] to pick it up!' },
+          toast: { tone: 'amber', text: 'You must be holding the UV Flashlight to toggle it!' },
         };
       }
-      if (next.heldItems[playerId] !== 'uv-flashlight') {
-        next.heldItems[playerId] = 'uv-flashlight';
-        next.uvOnByPlayer[playerId] = true;
-      } else {
-        next.uvOnByPlayer[playerId] = !next.uvOnByPlayer[playerId];
-      }
+      next.uvOnByPlayer[playerId] = !next.uvOnByPlayer[playerId];
       const isOn = next.uvOnByPlayer[playerId];
       if (isOn && next.study?.ledgerAssembled) {
         next.study.uvActive = true;
@@ -476,6 +525,7 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       if (entered === mission.foyer.cryptexCode) {
         next.foyer.portraitsSolved = true;
         next.foyer.cryptexDials = mission.foyer.cryptexCode.split('');
+        autoDropHeldUv('foyer', 5.2, -2.2);
         next.heldItems[playerId] = 'pendulum-key';
         next.uvOnByPlayer[playerId] = false;
         upsertById(next.inventory, {
@@ -720,6 +770,7 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
         };
       }
       next.conservatory.libraryKeyPickedUp = true;
+      autoDropHeldUv('conservatory', 0, -2.5);
       next.heldItems[playerId] = 'library-key';
       next.uvOnByPlayer[playerId] = false;
       upsertById(next.inventory, { id: 'library-key', name: 'Brass Library Key', room: 'Room 2C', note: 'Carry to North Door' });
@@ -1026,8 +1077,20 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           toast: { tone: 'crimson', text: 'You need the UV Flashlight from Room 1 (The Grand Foyer)!' },
         };
       }
+      if (next.heldItems[playerId] !== 'uv-flashlight') {
+        const droppedUv = next.droppedItems.find((d) => d.itemId === 'uv-flashlight');
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: {
+            tone: 'amber',
+            text: droppedUv
+              ? 'The UV Flashlight is on the floor — pick it up with [E] first!'
+              : 'You must be holding the UV Flashlight to shine it on the ledger!',
+          },
+        };
+      }
       next.study.uvActive = !next.study.uvActive;
-      next.heldItems[playerId] = 'uv-flashlight';
       next.uvOnByPlayer[playerId] = next.study.uvActive;
       return { roomState: next, sound: 'click' };
     }

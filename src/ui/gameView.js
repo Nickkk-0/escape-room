@@ -119,7 +119,7 @@ export function mountGameView(
       <!-- Bottom-Right Drawer Toggle + Controls Legend -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          Click View to Look (Esc Cursor) · WASD Move · Space Jump · F POV · E Use · U UV · G Drop · Tab ${escapeHtml(notebookLabel)}
+          Click View to Look (Esc Cursor) · WASD Move · Space Jump · F POV · E / Right-Click Use · U UV · G Drop · Tab ${escapeHtml(notebookLabel)}
         </div>
         <button type="button" class="btn btn-primary" id="btn-toggle-clues">
           ${escapeHtml(ui.drawerToggleLabel || 'Clue Cards & Notebook')}
@@ -208,7 +208,11 @@ export function mountGameView(
       if (roomPlugin.handleDirectInteract) {
         const directPayload = roomPlugin.handleDirectInteract(hotspotId, session.roomState, session.mission, myId);
         if (directPayload) {
-          onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: directPayload });
+          const payloadWithLoc =
+            directPayload.type === 'PICKUP_ITEM' || directPayload.type === 'CONS_PICKUP_LIBRARY_KEY'
+              ? { ...directPayload, dropLoc: world.getDropLocation() }
+              : directPayload;
+          onDispatch({ type: 'ROOM_ACTION', playerId: myId, payload: payloadWithLoc });
           return;
         }
       }
@@ -284,11 +288,10 @@ export function mountGameView(
       return;
     }
     const heldId = rs.heldItems?.[myId] || null;
-    const uvFound = Boolean(rs.uvFlashlightFound);
-    const uvDropped = Boolean(rs.droppedItems?.some((d) => d.itemId === 'uv-flashlight'));
-    const uvOn = Boolean(heldId === 'uv-flashlight' && rs.uvOnByPlayer?.[myId]);
+    const holdingUv = heldId === 'uv-flashlight';
+    const uvOn = Boolean(holdingUv && rs.uvOnByPlayer?.[myId]);
 
-    if (!heldId && (!uvFound || uvDropped)) {
+    if (!heldId) {
       bar.hidden = true;
       return;
     }
@@ -310,9 +313,9 @@ export function mountGameView(
       'audit-frag-2': 'Charred Fragment #2',
       'signed-will': 'Signed Will & Exit Key',
     };
-    lbl.textContent = heldId ? `Holding: ${prettyNames[heldId] || heldId}` : 'Hands Empty';
+    lbl.textContent = `Holding: ${prettyNames[heldId] || heldId}`;
     if (uvBtn) {
-      uvBtn.hidden = !uvFound || uvDropped;
+      uvBtn.hidden = !holdingUv;
       uvBtn.textContent = uvOn ? '[U] UV: ON' : '[U] UV: OFF';
       uvBtn.classList.toggle('btn-teal', uvOn);
     }

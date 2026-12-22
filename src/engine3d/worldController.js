@@ -43,6 +43,40 @@ export function computeCameraPose(mode, local, camera, clampCameraToRoom, roomId
   return { eye, target, hideLocalAvatar: false };
 }
 
+export function pickInteractableAtScreenPoint({
+  interactables,
+  local,
+  viewProj,
+  viewW,
+  viewH,
+  screenX,
+  screenY,
+}) {
+  if (!Array.isArray(interactables) || !local || !viewProj || !viewW || !viewH) return null;
+  let best = null;
+  let bestScore = Infinity;
+
+  for (const item of interactables) {
+    const dist3d = Math.hypot(local.x - item.x, local.z - item.z);
+    const maxReach = Math.max(item.radius || 2.0, 2.2) + 1.2;
+    if (dist3d > maxReach) continue;
+
+    const pt = projectToScreen([item.x, item.y ?? 1.2, item.z], viewProj, viewW, viewH);
+    if (!pt || pt.depth <= 0.1 || pt.depth > 18) continue;
+
+    const screenDist = Math.hypot(pt.x - screenX, pt.y - screenY);
+    const hitRadius = Math.max(48, Math.min(130, 280 / Math.max(1.0, pt.depth)));
+    if (screenDist <= hitRadius) {
+      const score = screenDist + dist3d * 4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = item;
+      }
+    }
+  }
+  return best;
+}
+
 export class WorldController {
   constructor({
     glCanvas,
@@ -141,6 +175,9 @@ export class WorldController {
     this.lastPadTriggered = null;
     this.lastPoseSentAt = 0;
     this.transitionCooldownUntil = 0;
+    this.lastViewProj = null;
+    this.lastViewW = 0;
+    this.lastViewH = 0;
     this.rosterSignature = this.computeRosterSignature(session);
     this.rafId = null;
     this.lastTime = performance.now();
@@ -174,6 +211,13 @@ export class WorldController {
     this.session = session;
     if (myRoleId) this.myRoleId = myRoleId;
     const connected = this.getConnectedPlayers(session);
+    const connectedIds = new Set(connected.map((p) => p.id));
+    for (const pid of Array.from(this.remotePoses.keys())) {
+      if (!connectedIds.has(pid)) {
+        this.remotePoses.delete(pid);
+        this.speechBubbles.delete(pid);
+      }
+    }
     const myIdx = connected.findIndex((p) => p.id === this.myId);
     if (myIdx !== -1) {
       if (connected[myIdx].name) this.myName = connected[myIdx].name;
@@ -297,23 +341,59 @@ export class WorldController {
     return { roomId: this.currentRoomId, x, z };
   }
 
-  triggerInteract() {
-    if (this.modalOpen || !this.nearbyInteractable) return;
-    if (this.nearbyInteractable.id === 'airlock-next') {
+  triggerInteract(target = this.nearbyInteractable) {
+    if (this.modalOpen || !target) return;
+    if (target.id === 'airlock-next') {
       const nextId = this.worldMap.getNextRoomId(this.currentRoomId);
       if (nextId && this.worldMap.isRoomSolved(this.session?.roomState, this.currentRoomId)) {
         this.transitionToRoom(nextId, 'south');
       }
       return;
     }
-    if (this.nearbyInteractable.id === 'airlock-prev') {
+    if (target.id === 'airlock-prev') {
       const prevId = this.worldMap.getPrevRoomId(this.currentRoomId);
       if (prevId) {
         this.transitionToRoom(prevId, 'north');
       }
       return;
     }
-    this.onInteract(this.nearbyInteractable.id);
+    this.onInteract(target.id);
+  }
+
+  handleRightClickInteract(clientX, clientY) {
+    if (this.modalOpen) return;
+    const viewW = this.lastViewW || this.overlayCanvas.width || window.innerWidth;
+    const viewH = this.lastViewH || this.overlayCanvas.height || window.innerHeight;
+    let screenX = viewW / 2;
+    let screenY = viewH / 2;
+
+    if (!this.pointerLocked) {
+      const rect = this.overlayCanvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        screenX = ((clientX - rect.left) / rect.width) * viewW;
+        screenY = ((clientY - rect.top) / rect.height) * viewH;
+      }
+    }
+
+    const activeInteractables = this.worldMap.getActiveInteractables
+      ? this.worldMap.getActiveInteractables(this.currentRoomId, this.session?.roomState, this.myId)
+      : (this.worldMap.interactables || []).filter((item) => item.roomId === this.currentRoomId);
+
+    const picked = pickInteractableAtScreenPoint({
+      interactables: activeInteractables,
+      local: this.local,
+      viewProj: this.lastViewProj,
+      viewW,
+      viewH,
+      screenX,
+      screenY,
+    });
+
+    if (picked) {
+      this.triggerInteract(picked);
+    } else if (this.nearbyInteractable) {
+      this.triggerInteract(this.nearbyInteractable);
+    }
   }
 
   transitionToRoom(targetRoomId, fromSide = 'south') {
@@ -461,6 +541,12 @@ export class WorldController {
     this.onPointerDownBound = (e) => {
       if (this.modalOpen) return;
       if (e.pointerType === 'mouse') {
+        if (e.button === 2) {
+          e.preventDefault();
+          this.handleRightClickInteract(e.clientX, e.clientY);
+          return;
+        }
+        if (e.button !== 0) return;
         if (!this.pointerLocked) {
           this.requestPointerLock();
           // Keep drag fallback active in case pointer lock is blocked by browser/iframe
@@ -476,6 +562,12 @@ export class WorldController {
       this.camera.pointerId = e.pointerId;
       this.camera.lastX = e.clientX;
       this.camera.lastY = e.clientY;
+    };
+
+    this.onContextMenuBound = (e) => {
+      if (!this.modalOpen) {
+        e.preventDefault();
+      }
     };
 
     this.onPointerMoveBound = (e) => {
@@ -504,6 +596,7 @@ export class WorldController {
     document.addEventListener('pointerlockchange', this.onPointerLockChangeBound);
     window.addEventListener('mousemove', this.onMouseMoveBound);
     this.overlayCanvas.addEventListener('pointerdown', this.onPointerDownBound);
+    this.overlayCanvas.addEventListener('contextmenu', this.onContextMenuBound);
     window.addEventListener('pointermove', this.onPointerMoveBound);
     window.addEventListener('pointerup', this.onPointerUpBound);
     window.addEventListener('pointercancel', this.onPointerUpBound);
@@ -801,6 +894,9 @@ export class WorldController {
     const proj = mat4Perspective((56 * Math.PI) / 180, w / Math.max(1, h), 0.12, 160);
     const view = mat4LookAt(camEye, camTarget);
     const viewProj = mat4Multiply(proj, view);
+    this.lastViewProj = viewProj;
+    this.lastViewW = w;
+    this.lastViewH = h;
 
     const theme = this.worldMap.theme || 'space';
     const allCharacters = this.getVisibleCharacters(now);
@@ -1060,6 +1156,7 @@ export class WorldController {
     document.removeEventListener('pointerlockchange', this.onPointerLockChangeBound);
     window.removeEventListener('mousemove', this.onMouseMoveBound);
     this.overlayCanvas.removeEventListener('pointerdown', this.onPointerDownBound);
+    this.overlayCanvas.removeEventListener('contextmenu', this.onContextMenuBound);
     window.removeEventListener('pointermove', this.onPointerMoveBound);
     window.removeEventListener('pointerup', this.onPointerUpBound);
     window.removeEventListener('pointercancel', this.onPointerUpBound);

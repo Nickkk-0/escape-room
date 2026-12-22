@@ -437,6 +437,7 @@ export class SessionTransport {
   attachDataChannel(peerId, record, dc) {
     record.dc = dc;
     dc.onopen = () => {
+      record.wasOpen = true;
       this.updateStatus();
       if (this.isHost) {
         this.onMessage({ type: 'PEER_RTC_READY', from: peerId });
@@ -444,6 +445,10 @@ export class SessionTransport {
     };
     dc.onclose = () => {
       this.updateStatus();
+      if (this.isHost && record.wasOpen && !this.destroyed) {
+        record.wasOpen = false;
+        this.onPeerDisconnect(peerId);
+      }
     };
     dc.onmessage = (ev) => {
       try {

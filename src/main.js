@@ -68,21 +68,38 @@ function unmountGameHandle() {
   }
 }
 
-function cleanupSession() {
+function cleanupSession({ notifyDisconnect = false } = {}) {
   if (tickInterval) {
     window.clearInterval(tickInterval);
     tickInterval = null;
   }
+  const activeController = controller;
+  const activeTransport = transport;
+  const shouldNotify = Boolean(notifyDisconnect && activeController && activeTransport && !activeTransport.solo);
+  if (shouldNotify) {
+    try {
+      activeController.dispatch({ type: 'DISCONNECT_PLAYER', playerId: myId });
+    } catch {
+      // Ignore disconnect dispatch errors during teardown
+    }
+  }
   unmountLobbyHandle();
   unmountGameHandle();
-  if (transport) {
-    transport.destroy();
-    transport = null;
-  }
+  transport = null;
   controller = null;
   guestJoinSent = false;
   pendingPoses.clear();
   audio.stopAmbient();
+  if (activeTransport) {
+    if (shouldNotify) {
+      // Give WebSocket / RTCDataChannel a brief window to flush the disconnect packet before closing
+      window.setTimeout(() => {
+        if (!activeTransport.destroyed) activeTransport.destroy();
+      }, 180);
+    } else {
+      activeTransport.destroy();
+    }
+  }
 }
 
 function handleIncomingPose(pose) {
@@ -267,6 +284,11 @@ function startHostSession(roomId, hostName, solo = false) {
     solo,
     onMessage: (msg, fromPeer) => controller?.handleIncomingTransportMessage(msg, fromPeer),
     onPose: handleIncomingPose,
+    onPeerDisconnect: (peerId) => {
+      if (controller?.isHost && peerId) {
+        controller.applyHostAction({ type: 'DISCONNECT_PLAYER', playerId: peerId });
+      }
+    },
     onStatusChange: (status) => {
       currentNetworkStatus = status;
       const chip = appRoot.querySelector('#lobby-net-chip') || appRoot.querySelector('#hud-net-chip');
@@ -379,7 +401,7 @@ function escapeSimple(str) {
 }
 
 function showHub() {
-  cleanupSession();
+  cleanupSession({ notifyDisconnect: true });
   const params = new URLSearchParams(window.location.search);
   const prefillCode = (params.get('join') || '').toUpperCase().slice(0, 8);
 
@@ -391,5 +413,15 @@ function showHub() {
     onJoinRoom: (code, name) => joinGuestSession(code, name),
   });
 }
+
+window.addEventListener('pagehide', () => {
+  if (controller && transport && !transport.solo) {
+    try {
+      controller.dispatch({ type: 'DISCONNECT_PLAYER', playerId: myId });
+    } catch {
+      // Ignore errors during page unload
+    }
+  }
+});
 
 showHub();

@@ -196,10 +196,18 @@ export function reduceSessionAction(session, action, roomPlugin, now = Date.now(
 
     case 'DISCONNECT_PLAYER': {
       const target = next.players.find((p) => p.id === action.playerId);
-      if (target) {
-        target.connected = false;
-        target.lastSeen = now;
+      if (!target || target.connected === false) return { session, effects };
+      target.connected = false;
+      target.lastSeen = now;
+      if (roomPlugin.onPlayerDisconnect && next.roomState) {
+        next.roomState = roomPlugin.onPlayerDisconnect(next.roomState, target);
       }
+      pushRadio(
+        'system',
+        'COMMS',
+        target.sectorId || defaultSector,
+        roomPlugin.ui?.leftMsg ? roomPlugin.ui.leftMsg(target.name) : `${target.name} left the room.`,
+      );
       return { session: next, effects };
     }
 

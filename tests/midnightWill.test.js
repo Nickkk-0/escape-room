@@ -234,6 +234,10 @@ test('The Midnight Will full 4-room 12-puzzle interactive 3D playthrough, held i
 
   state = dispatchRoom(state, { type: 'STUDY_ASSEMBLE_LEDGER' }, mission).roomState;
   assert.equal(state.study.ledgerAssembled, true);
+  // Pick up the auto-dropped UV Flashlight before shining it on the assembled ledger
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' }, mission).roomState;
+  state = dispatchRoom(state, { type: 'TOGGLE_UV' }, mission).roomState;
+  assert.equal(state.uvOnByPlayer.p1, false);
   state = dispatchRoom(state, { type: 'TOGGLE_UV' }, mission).roomState;
   assert.equal(state.uvOnByPlayer.p1, true);
   assert.equal(state.study.uvActive, true);
@@ -519,4 +523,100 @@ test('Dropped items appear physically on the floor with labels and can be picked
   assert.equal(state.heldItems.p2, 'uv-flashlight');
   assert.equal(state.uvOnByPlayer.p2, true);
   assert.equal(state.droppedItems.length, 0);
+});
+
+test('Room 2 compass valves disable after opening terrarium so players can pick up the Brass Library Key from any side', () => {
+  const mission = generateMidnightWillMission('MIDNIGHT');
+  let state = createInitialMidnightWillState(mission);
+
+  // Before solving, standing near South valve targets the South valve
+  assert.equal(getNearbyInteractable('conservatory', 0, -2.6, state, 'p1')?.id, 'cons-valve-south');
+
+  // Solve the 4 compass valves (N=3, E=1, S=4, W=2)
+  state = dispatchRoom(state, { type: 'CONS_VALVE_STEP', dir: 'north', delta: 2 }, mission).roomState;
+  state = dispatchRoom(state, { type: 'CONS_VALVE_STEP', dir: 'south', delta: 3 }, mission).roomState;
+  state = dispatchRoom(state, { type: 'CONS_VALVE_STEP', dir: 'west', delta: 1 }, mission).roomState;
+  assert.equal(state.conservatory.terrariumOpened, true);
+
+  // Standing on any side of the terrarium pedestal now offers the Brass Library Key instead of the compass valves
+  assert.equal(getNearbyInteractable('conservatory', 0, -2.6, state, 'p1')?.id, 'cons-library-key');
+  assert.equal(getNearbyInteractable('conservatory', 0, -5.0, state, 'p1')?.id, 'cons-library-key');
+  assert.equal(getNearbyInteractable('conservatory', 1.5, -3.8, state, 'p1')?.id, 'cons-library-key');
+  assert.equal(getNearbyInteractable('conservatory', -1.5, -3.8, state, 'p1')?.id, 'cons-library-key');
+});
+
+test('Only 1 UV Flashlight exists: non-holders cannot spawn one with [U], picking up another item auto-drops it, and disconnecting drops it', () => {
+  const mission = generateMidnightWillMission('MIDNIGHT');
+  let state = createInitialMidnightWillState(mission);
+
+  // Player 1 picks up the single UV Flashlight
+  state = reduceMidnightWillAction(state, { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' }, mission, {
+    playerId: 'p1',
+    playerName: 'Player1',
+  }).roomState;
+  assert.equal(state.heldItems.p1, 'uv-flashlight');
+
+  // Player 2 pressing [U] while Player 1 holds it must NOT receive a second UV Flashlight
+  const p2Toggle = reduceMidnightWillAction(state, { type: 'TOGGLE_UV' }, mission, {
+    playerId: 'p2',
+    playerName: 'Player2',
+  });
+  assert.equal(p2Toggle.sound, 'error');
+  assert.equal(p2Toggle.roomState.heldItems.p2, undefined);
+  assert.equal(p2Toggle.roomState.heldItems.p1, 'uv-flashlight');
+
+  // Player 1 picking up another item auto-drops the UV Flashlight at their feet
+  const swapRes = reduceMidnightWillAction(
+    state,
+    { type: 'PICKUP_ITEM', itemId: 'jar-foxglove', dropLoc: { roomId: 'conservatory', x: -5.5, z: -4.2 } },
+    mission,
+    { playerId: 'p1', playerName: 'Player1' },
+  );
+  state = swapRes.roomState;
+  assert.equal(state.heldItems.p1, 'jar-foxglove');
+  assert.equal(state.uvOnByPlayer.p1, false);
+  assert.ok(
+    state.droppedItems.some((d) => d.itemId === 'uv-flashlight' && d.roomId === 'conservatory' && d.x === -5.5 && d.z === -4.2),
+    'Expected UV Flashlight to be auto-dropped at player dropLoc',
+  );
+
+  // Neither Player 1 nor Player 2 can conjure the UV Flashlight with [U] while it is on the floor
+  assert.equal(
+    reduceMidnightWillAction(state, { type: 'TOGGLE_UV' }, mission, { playerId: 'p1', playerName: 'Player1' }).sound,
+    'error',
+  );
+  assert.equal(
+    reduceMidnightWillAction(state, { type: 'TOGGLE_UV' }, mission, { playerId: 'p2', playerName: 'Player2' }).sound,
+    'error',
+  );
+
+  // Player 2 picks up the dropped UV Flashlight and can toggle it
+  state = reduceMidnightWillAction(state, { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' }, mission, {
+    playerId: 'p2',
+    playerName: 'Player2',
+  }).roomState;
+  assert.equal(state.heldItems.p2, 'uv-flashlight');
+  assert.equal(state.droppedItems.some((d) => d.itemId === 'uv-flashlight'), false);
+
+  // If Player 2 disconnects while holding the UV Flashlight, it drops on the floor for remaining players
+  let session = createInitialSession({
+    roomPlugin: midnightWillRoom,
+    roomCode: 'UVTEST',
+    hostId: 'p1',
+    hostName: 'Player1',
+    now: 1000,
+  });
+  session = reduceSessionAction(session, { type: 'JOIN_PLAYER', playerId: 'p2', name: 'Player2' }, midnightWillRoom, 1100).session;
+  session = reduceSessionAction(session, { type: 'START_MISSION', playerId: 'p1' }, midnightWillRoom, 1200).session;
+  session = reduceSessionAction(
+    session,
+    { type: 'ROOM_ACTION', playerId: 'p2', payload: { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' } },
+    midnightWillRoom,
+    1300,
+  ).session;
+  assert.equal(session.roomState.heldItems.p2, 'uv-flashlight');
+  session = reduceSessionAction(session, { type: 'DISCONNECT_PLAYER', playerId: 'p2' }, midnightWillRoom, 1400).session;
+  assert.equal(session.players.find((p) => p.id === 'p2')?.connected, false);
+  assert.equal(session.roomState.heldItems.p2, null);
+  assert.ok(session.roomState.droppedItems.some((d) => d.itemId === 'uv-flashlight'));
 });
