@@ -1,14 +1,13 @@
 /**
- * The Midnight Will (20-Minute Express Edition) Escape Room Plugin Entry Point.
+ * The Midnight Will — Single-Room Detective Case Escape Room Plugin Entry Point.
  */
 
 import { registerRoom } from '../../core/registry.js';
 import {
   getRoomMeta,
-  isRoomSolved,
   isRoomUnlocked,
-  MANOR_ROOMS,
   MANOR_WORLD_MAP,
+  MANOR_ZONES,
   WAITING_ROOM_WORLD_MAP,
 } from '../../engine3d/manorMap.js';
 import { escapeHtml } from '../../ui/dom.js';
@@ -16,12 +15,21 @@ import { generateMidnightWillMission } from './generator.js';
 import { bindMidnightWillPanelEvents, renderMidnightWillPanel } from './panels.js';
 import { MIDNIGHT_WILL_ROLES, renderMidnightWillDossier } from './roles.js';
 import {
-  canAccessSector,
+  canAccessMidnightWillSector,
   createInitialMidnightWillState,
   getMidnightWillHints,
+  isUvActiveForPlayer,
   MIDNIGHT_WILL_SECTORS,
   reduceMidnightWillAction,
 } from './state.js';
+
+function getZoneCenter(zoneId) {
+  const z = MANOR_ZONES.find((zone) => zone.id === zoneId) || MANOR_ZONES[0];
+  return {
+    x: Number(((z.minX + z.maxX) / 2).toFixed(2)),
+    z: Number(((z.minZ + z.maxZ) / 2).toFixed(2)),
+  };
+}
 
 export const midnightWillRoom = {
   id: 'midnight-will',
@@ -35,12 +43,12 @@ export const midnightWillRoom = {
   worldMap: MANOR_WORLD_MAP,
   metadata: {
     title: 'The Midnight Will',
-    subtitle: 'Vance Manor Murder Mystery · 20-Minute Express',
+    subtitle: 'Vance Manor Hall · Single-Room Detective Case',
     playersLabel: '1–6+ Players',
-    durationLabel: '20 Min Express',
+    durationLabel: '20 Min Case',
     difficultyLabel: 'Murder Mystery',
     description:
-      'At 11:30 PM, Lord Arthur Vance is found poisoned inside his locked study. Explore 4 Victorian manor rooms together, solve 12 fast-paced puzzles in 20 minutes, and open the Final Testament Safe to prove Killer, Poison, Motive, and Hiding Place.',
+      'At 11:30 PM, Lord Arthur Vance is found poisoned in his study. Explore all 4 open areas of Vance Manor Hall together (Detective Area, Greenhouse, Kitchen, and Study & Fireplace) and crack the Final Will Safe (WHO · HOW · WHY · WHERE) in 20 minutes.',
     bannerSvg: `
       <svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
@@ -77,7 +85,7 @@ export const midnightWillRoom = {
           <rect x="134" y="250" width="18" height="30" rx="2"/>
           <rect x="488" y="250" width="18" height="30" rx="2"/>
         </g>
-        <!-- Glowing Grandfather Clock Emblem at 11:30 -->
+        <!-- Glowing Clock Emblem at 11:30 -->
         <g transform="translate(320,218)">
           <circle cx="0" cy="0" r="44" fill="#17120e" stroke="#e8a435" stroke-width="3.5"/>
           <circle cx="0" cy="0" r="36" fill="#f1e6cf"/>
@@ -87,8 +95,8 @@ export const midnightWillRoom = {
         </g>
         <!-- Ground Mist -->
         <rect x="0" y="300" width="640" height="60" fill="#07080d" opacity="0.9"/>
-        <text x="26" y="34" fill="#e8a435" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="700">4 MANOR ROOMS · 12 PUZZLES // VANCE MANOR</text>
-        <text x="26" y="334" fill="#b7a78e" font-family="IBM Plex Mono, monospace" font-size="11">11:30 PM LOCKDOWN · KILLER · POISON · MOTIVE · HIDING PLACE</text>
+        <text x="26" y="34" fill="#e8a435" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="700">UNIFIED MANOR HALL · 4 OPEN AREAS // VANCE MANOR</text>
+        <text x="26" y="334" fill="#b7a78e" font-family="IBM Plex Mono, monospace" font-size="11">11:30 PM CASE · WHO · HOW · WHY · WHERE</text>
       </svg>
     `,
   },
@@ -98,15 +106,15 @@ export const midnightWillRoom = {
     heroKicker: '3D MURDER MYSTERY ESCAPE ROOM',
     heroTitle: 'Unmask the Killer. Beat Midnight. Escape Vance Manor.',
     heroLead:
-      'Lord Arthur Vance was poisoned at 11:30 PM. Host a room straight from your browser, share the code or QR invite, explore 4 Victorian manor rooms together, and unlock the Final Testament Safe in 20 minutes.',
+      'Lord Arthur Vance was poisoned at 11:30 PM. Host a room straight from your browser, share the code or QR invite, explore all 4 open areas of Vance Manor Hall together, and unlock the Final Will Safe in 20 minutes.',
     hostBtnLabel: 'Host The Midnight Will',
     soloBtnLabel: 'Play Solo Investigation',
     joinNameLabel: 'Your Name',
     joinNamePlaceholder: 'e.g. Alex',
     joinBtnLabel: 'Join Room',
-    lobbySubtitle: 'Gather your players, check the settings, and enter Vance Manor!',
+    lobbySubtitle: 'Gather your players, check the settings, and enter Vance Manor Hall!',
     rosterHeading: 'Players',
-    readyHeading: 'Ready to Enter Vance Manor (11:30 PM Lockdown)',
+    readyHeading: 'Ready to Enter Vance Manor Hall (11:30 PM)',
     launchBtnLabel: 'Begin Investigation',
     chatTitle: 'Manor Chat',
     chatPlaceholder: 'Share clues (shows bubble)...',
@@ -116,20 +124,20 @@ export const midnightWillRoom = {
     notebookTabLabel: 'Case File',
     notesTabLabel: 'Notes',
     drawerToggleLabel: 'Case File',
-    hintsModalTitle: 'Investigation Hints (Unlocked Rooms)',
+    hintsModalTitle: 'Investigation Hints (All 4 Areas)',
     yourRoleLabel: 'Player',
-    notebookIntro: 'Physical evidence and key deductions discovered across Rooms 1–4 appear here automatically.',
-    lockedSectorMsg: 'That door is still locked. Solve this room’s puzzles first!',
+    notebookIntro: 'Physical evidence and key deductions discovered across all 4 areas appear here automatically.',
+    lockedSectorMsg: 'That area is open—walk through the 5-meter archways to explore!',
     timeoutMsg: '20 minutes elapsed — Vance Manor security lockdown sealed permanently.',
-    joinedMsg: (name) => `${name} entered Vance Manor.`,
+    joinedMsg: (name) => `${name} entered Vance Manor Hall.`,
     rejoinedMsg: (name) => `${name} returned to the investigation.`,
-    playAgainMsg: () => 'Resetting Vance Manor for a fresh 20-minute investigation.',
+    playAgainMsg: () => 'Resetting Vance Manor Hall for a fresh 20-minute investigation.',
     victoryTitle: 'Case Closed — You Escaped Vance Manor!',
-    victoryDesc: 'You solved all 4 manor rooms, unlocked the Final Testament Safe, and recovered Lord Vance’s Signed Will in time!',
+    victoryDesc: 'You proved WHO, HOW, WHY, and WHERE across Vance Manor Hall, unlocked the Final Will Safe, and secured Lord Vance’s Signed Will in time!',
     timeoutTitle: 'Out of Time — Manor Lockdown Sealed',
-    timeoutDesc: 'The 20-minute security lockdown expired before the Final Testament Safe was opened. Regroup and try again!',
-    replayNote: 'Playing again resets all 4 rooms and timers to 20:00 for a fresh run.',
-    scriptedBadge: 'Canonical 20-Min Case',
+    timeoutDesc: 'The 20-minute security lockdown expired before the Final Will Safe was opened. Regroup and try again!',
+    replayNote: 'Playing again resets all 4 areas and timers to 20:00 for a fresh run.',
+    scriptedBadge: 'Single-Room Detective Case',
     seedLabel: 'Case Edition',
   },
   roles: MIDNIGHT_WILL_ROLES,
@@ -142,106 +150,77 @@ export const midnightWillRoom = {
       return roomState;
     }
     const next = structuredClone(roomState);
-    const validRooms = new Set(MANOR_ROOMS.map((r) => r.id));
-    const roomId = validRooms.has(player.sectorId) ? player.sectorId : 'foyer';
-    next.heldItems[player.id] = null;
-    if (next.uvOnByPlayer) next.uvOnByPlayer[player.id] = false;
+    const center = getZoneCenter(player.sectorId);
+    delete next.heldItems[player.id];
+    if (next.uvOnByPlayer) delete next.uvOnByPlayer[player.id];
     next.droppedItems = (Array.isArray(next.droppedItems) ? next.droppedItems : []).filter(
       (d) => d.itemId !== 'uv-flashlight',
     );
     next.droppedItems.push({
+      id: `drop-uv-${Date.now().toString(36)}`,
       itemId: 'uv-flashlight',
-      roomId,
-      x: 0,
-      z: 1.5,
+      roomId: 'manor-hall',
+      x: center.x,
+      z: center.z,
       droppedBy: player.name || 'Player',
     });
     return next;
   },
   shouldTick: () => false,
   getIntroMessage() {
-    return '11:30 PM Lockdown Active! Search the Grand Foyer for the loose UV Flashlight, inspect the Coat Rack & Guestbook, shine UV on the 4 East Wall Portraits, and set the Grandfather Clock!';
+    return 'Welcome to Vance Manor Hall! All 4 areas are open from the start: inspect the Crime Scene & UV Flashlight (SW), Greenhouse (NW), Kitchen (NE), and Study & Fireplace (SE) to prove WHO, HOW, WHY, and WHERE!';
   },
   handleDirectInteract(hotspotId, roomState, _mission, playerId) {
     const held = roomState?.heldItems?.[playerId] || null;
+    const uvOn = isUvActiveForPlayer(roomState, playerId);
 
     // Pick up any item dropped on the floor by a player
     if (hotspotId.startsWith('dropped-')) {
       return { type: 'PICKUP_ITEM', itemId: hotspotId.slice('dropped-'.length) };
     }
 
-    // Room 1 direct 3D actions
-    if (hotspotId === 'foyer-uv-pickup') {
+    // Area 1 (SW) — Detective Area
+    if (hotspotId === 'det-uv-pickup') {
       return { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' };
     }
-    if (hotspotId === 'foyer-clock' && held === 'pendulum-key' && !roomState?.foyer?.pendulumUnlocked) {
-      return { type: 'FOYER_UNLOCK_PENDULUM' };
+    if (hotspotId === 'det-will') {
+      return { type: 'CASE_GRAB_WILL' };
     }
 
-    // Room 2 direct 3D actions
-    if (hotspotId === 'cons-jar-foxglove') return { type: 'PICKUP_ITEM', itemId: 'jar-foxglove' };
-    if (hotspotId === 'cons-jar-hemlock') return { type: 'PICKUP_ITEM', itemId: 'jar-hemlock' };
-    if (hotspotId === 'cons-jar-belladonna') return { type: 'PICKUP_ITEM', itemId: 'jar-belladonna' };
-    if (hotspotId === 'cons-scale' && held && held.startsWith('jar-')) {
-      return { type: 'CONS_WEIGH_JAR', jarId: held.replace('jar-', '') };
-    }
-    if (hotspotId === 'cons-mirror-m1') return { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm1', delta: 1 };
-    if (hotspotId === 'cons-mirror-m2') return { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm2', delta: 1 };
-    if (hotspotId === 'cons-mirror-m3') return { type: 'CONS_MIRROR_ROTATE', mirrorId: 'm3', delta: 1 };
-    if (hotspotId === 'cons-valve-north') return { type: 'CONS_VALVE_STEP', dir: 'north', delta: 1 };
-    if (hotspotId === 'cons-valve-east') return { type: 'CONS_VALVE_STEP', dir: 'east', delta: 1 };
-    if (hotspotId === 'cons-valve-south') return { type: 'CONS_VALVE_STEP', dir: 'south', delta: 1 };
-    if (hotspotId === 'cons-valve-west') return { type: 'CONS_VALVE_STEP', dir: 'west', delta: 1 };
-    if (hotspotId === 'cons-library-key') return { type: 'CONS_PICKUP_LIBRARY_KEY' };
-    if (hotspotId === 'cons-north-door') return { type: 'CONS_UNLOCK_LIBRARY_DOOR' };
-
-    // Room 3 direct 3D actions
-    if (hotspotId === 'lib-slip-1') return { type: 'LIB_READ_SLIP', slipId: 'slip-1' };
-    if (hotspotId === 'lib-slip-2') return { type: 'LIB_READ_SLIP', slipId: 'slip-2' };
-    if (hotspotId === 'lib-slip-3') return { type: 'LIB_READ_SLIP', slipId: 'slip-3' };
-    if (hotspotId === 'lib-slip-4') return { type: 'LIB_READ_SLIP', slipId: 'slip-4' };
-    if (hotspotId === 'lib-vial-1') return { type: 'PICKUP_ITEM', itemId: 'vial-1' };
-    if (hotspotId === 'lib-vial-2') return { type: 'PICKUP_ITEM', itemId: 'vial-2' };
-    if (hotspotId === 'lib-vial-3') return { type: 'PICKUP_ITEM', itemId: 'vial-3' };
-    if (hotspotId === 'lib-vial-4') return { type: 'PICKUP_ITEM', itemId: 'vial-4' };
-    if (hotspotId === 'lib-burner' && held && held.startsWith('vial-')) {
-      return { type: 'LIB_TEST_VIAL', vialId: held };
-    }
-    if (hotspotId === 'lib-toxicology' && held && held.startsWith('vial-') && !roomState?.library?.toxicologySolved) {
-      return { type: 'LIB_SLOT_VIAL', vialId: held };
-    }
-    if (hotspotId === 'lib-book-pickup-gold') return { type: 'PICKUP_ITEM', itemId: 'book-gold' };
-    if (hotspotId === 'lib-book-pickup-emerald') return { type: 'PICKUP_ITEM', itemId: 'book-emerald' };
-    if (hotspotId === 'lib-bookcase' && (held === 'book-gold' || held === 'book-emerald')) {
-      return { type: 'LIB_SHELVE_BOOK', bookId: held };
-    }
-    if (hotspotId === 'lib-switch-crimson') return { type: 'LIB_BOOK_PULL', bookId: 'crimson' };
-    if (hotspotId === 'lib-switch-gold') {
-      if (held === 'book-gold' && !roomState?.library?.shelvedBooks?.includes('gold')) {
-        return { type: 'LIB_SHELVE_BOOK', bookId: 'gold' };
-      }
-      return { type: 'LIB_BOOK_PULL', bookId: 'gold' };
-    }
-    if (hotspotId === 'lib-switch-navy') return { type: 'LIB_BOOK_PULL', bookId: 'navy' };
-    if (hotspotId === 'lib-switch-emerald') {
-      if (held === 'book-emerald' && !roomState?.library?.shelvedBooks?.includes('emerald')) {
-        return { type: 'LIB_SHELVE_BOOK', bookId: 'emerald' };
-      }
-      return { type: 'LIB_BOOK_PULL', bookId: 'emerald' };
+    // Area 2 (NW) — Greenhouse
+    if (hotspotId === 'gh-jar-foxglove') return { type: 'PICKUP_ITEM', itemId: 'jar-foxglove' };
+    if (hotspotId === 'gh-jar-hemlock') return { type: 'PICKUP_ITEM', itemId: 'jar-hemlock' };
+    if (hotspotId === 'gh-jar-belladonna') return { type: 'PICKUP_ITEM', itemId: 'jar-belladonna' };
+    if (hotspotId === 'gh-scale' && held && held.startsWith('jar-')) {
+      return { type: 'GH_WEIGH_JAR', jarId: held.replace('jar-', '') };
     }
 
-    // Room 4 direct 3D actions
+    // Area 3 (NE) — Kitchen
+    if (hotspotId === 'kit-counter' && uvOn) {
+      return { type: 'KIT_SCAN_COUNTER' };
+    }
+    if (hotspotId === 'kit-bottle-1') return { type: 'PICKUP_ITEM', itemId: 'bottle-1' };
+    if (hotspotId === 'kit-bottle-2') return { type: 'PICKUP_ITEM', itemId: 'bottle-2' };
+    if (hotspotId === 'kit-bottle-3') return { type: 'PICKUP_ITEM', itemId: 'bottle-3' };
+    if (hotspotId === 'kit-bottle-4') return { type: 'PICKUP_ITEM', itemId: 'bottle-4' };
+    if (hotspotId === 'kit-stove' && held && held.startsWith('bottle-')) {
+      return { type: 'KIT_TEST_BOTTLE', bottleId: held };
+    }
+    if (hotspotId === 'kit-pantry' && held && held.startsWith('bottle-') && !roomState?.kitchen?.pantrySolved) {
+      return { type: 'KIT_SLOT_BOTTLE', bottleId: held };
+    }
+
+    // Area 4 (SE) — Study & Fireplace
     if (hotspotId === 'study-tongs') return { type: 'PICKUP_ITEM', itemId: 'fireplace-tongs' };
-    if (hotspotId === 'study-fireplace') return { type: 'STUDY_RESCUE_FRAG2' };
-    if (hotspotId === 'study-ledger' && held === 'audit-frag-2' && !roomState?.study?.ledgerAssembled) {
-      return { type: 'STUDY_ASSEMBLE_LEDGER' };
+    if (hotspotId === 'study-fireplace') return { type: 'STUDY_RESCUE_LETTER2' };
+    if (hotspotId === 'study-desk' && held === 'letter-half-2' && !roomState?.study?.letterAssembled) {
+      return { type: 'STUDY_ASSEMBLE_LETTER' };
     }
-    if (hotspotId === 'study-sconce') return { type: 'STUDY_PULL_SCONCE' };
-    if (hotspotId === 'study-will') return { type: 'STUDY_GRAB_WILL' };
+    if (hotspotId === 'study-vial-pickup') return { type: 'STUDY_TAKE_VIAL' };
 
     return null;
   },
-  canAccessSector,
+  canAccessSector: canAccessMidnightWillSector,
   getRoomMeta,
   isRoomUnlocked,
   getHints: getMidnightWillHints,
@@ -249,26 +228,26 @@ export const midnightWillRoom = {
   bindPanelEvents: bindMidnightWillPanelEvents,
   renderDossier: renderMidnightWillDossier,
   renderDebriefExtra(roomState, mission) {
-    if (!roomState?.study?.safeSolved || !mission?.objective) return '';
+    if (!roomState?.detective?.safeSolved || !mission?.objective) return '';
     const obj = mission.objective;
     return `
       <section class="plate" style="padding:20px;">
-        <h2 style="font-size:18px; margin-bottom:12px; color:var(--amber);">Proven Verdict — Final Testament Safe (2314)</h2>
+        <h2 style="font-size:18px; margin-bottom:12px; color:var(--amber);">Proven Verdict — Final Will Safe (2314)</h2>
         <div class="mw-verdict-grid">
           <div class="well mw-verdict-card">
-            <span class="readout-cell-label">The Killer (2)</span>
+            <span class="readout-cell-label">WHO · Killer (2)</span>
             <strong>${escapeHtml(obj.killer)}</strong>
           </div>
           <div class="well mw-verdict-card">
-            <span class="readout-cell-label">The Poison (3)</span>
+            <span class="readout-cell-label">HOW · Poison (3)</span>
             <strong>${escapeHtml(obj.poison)}</strong>
           </div>
           <div class="well mw-verdict-card">
-            <span class="readout-cell-label">The Motive (1)</span>
+            <span class="readout-cell-label">WHY · Motive (1)</span>
             <strong>${escapeHtml(obj.motive)}</strong>
           </div>
           <div class="well mw-verdict-card">
-            <span class="readout-cell-label">Hiding Place (4)</span>
+            <span class="readout-cell-label">WHERE · Hiding Place (4)</span>
             <strong>${escapeHtml(obj.hidingPlace)}</strong>
           </div>
         </div>
@@ -276,22 +255,38 @@ export const midnightWillRoom = {
     `;
   },
   getProgressPips(roomState) {
-    return MANOR_ROOMS.map((rm) => {
-      const solved = isRoomSolved(roomState, rm.id);
-      const unlocked = isRoomUnlocked(roomState, rm.id);
-      return {
-        code: unlocked ? rm.code : '???',
-        title: unlocked ? rm.name : 'Locked Room (Solve earlier room to reveal)',
-        state: solved ? 'solved' : unlocked ? 'unlocked' : 'locked',
-      };
-    });
+    const pillars = roomState?.pillars || {};
+    return [
+      {
+        code: 'WHO',
+        title: pillars.killer ? 'Killer Proven: Dr. Julian Croft' : 'WHO — Prove the Killer',
+        state: pillars.killer ? 'solved' : 'unlocked',
+      },
+      {
+        code: 'HOW',
+        title: pillars.poison ? 'Poison Proven: Foxglove Extract' : 'HOW — Prove the Poison',
+        state: pillars.poison ? 'solved' : 'unlocked',
+      },
+      {
+        code: 'WHY',
+        title: pillars.motive ? 'Motive Proven: $250,000 Embezzlement' : 'WHY — Prove the Motive',
+        state: pillars.motive ? 'solved' : 'unlocked',
+      },
+      {
+        code: 'WHERE',
+        title: pillars.hidingPlace ? 'Hiding Place Proven: Study Mantel Clock' : 'WHERE — Prove the Hiding Place',
+        state: pillars.hidingPlace ? 'solved' : 'unlocked',
+      },
+    ];
   },
   getSummaryBreakdown(roomState) {
+    const pillars = roomState?.pillars || {};
     return [
-      { label: 'The Grand Foyer', done: isRoomSolved(roomState, 'foyer') },
-      { label: 'The Glass Conservatory', done: isRoomSolved(roomState, 'conservatory') },
-      { label: 'The Library & Apothecary', done: isRoomSolved(roomState, 'library') },
-      { label: "Lord Vance's Study", done: isRoomSolved(roomState, 'study') },
+      { label: 'WHO — Killer (Dr. Croft)', done: Boolean(pillars.killer) },
+      { label: 'HOW — Poison (Foxglove)', done: Boolean(pillars.poison) },
+      { label: 'WHY — Motive (Embezzlement)', done: Boolean(pillars.motive) },
+      { label: 'WHERE — Hiding Place (Mantel Clock)', done: Boolean(pillars.hidingPlace) },
+      { label: 'Final Will Safe (2314)', done: Boolean(roomState?.detective?.safeSolved) },
     ];
   },
 };

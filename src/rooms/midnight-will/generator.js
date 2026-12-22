@@ -1,6 +1,10 @@
 /**
- * Canonical Case Generator for "The Midnight Will" (20-Minute Express Edition — 6 Players, 4 Rooms).
- * Faithfully matches every clue, prop, suspect, item chain, and solution in the_midnight_will.md.
+ * Canonical Case Generator for "The Midnight Will" — Single-Room Detective Case.
+ * Unified 36m × 28m Victorian Manor Hall with 4 interconnected detective areas:
+ *   1. Detective Area (SW)
+ *   2. Greenhouse (NW)
+ *   3. Kitchen (NE)
+ *   4. Study & Fireplace (SE)
  */
 
 export function generateMidnightWillMission(seed = 'MIDNIGHT') {
@@ -8,12 +12,41 @@ export function generateMidnightWillMission(seed = 'MIDNIGHT') {
     seed: String(seed || 'MIDNIGHT'),
     title: 'The Midnight Will',
     story:
-      'At 11:30 PM on his 70th birthday, billionaire clockmaker Lord Arthur Vance is found poisoned in his locked study. Anticipating murder, Vance rigged Vance Manor’s 4 central rooms with a 20-minute security lockdown.',
+      'At 11:30 PM on his 70th birthday, billionaire clockmaker Lord Arthur Vance is found poisoned in his study. Explore all four open areas of Vance Manor Hall within 20 minutes to prove WHO killed him, HOW, WHY, and WHERE the evidence was hidden.',
     suspects: [
-      { id: 'evelyn', name: 'Lady Evelyn Vance', role: 'Niece & Botanist', digit: 1 },
-      { id: 'croft', name: 'Dr. Julian Croft', role: 'Family Physician & Foundation Treasurer', digit: 2 },
-      { id: 'marcus', name: 'Marcus Thorne', role: 'Business Partner', digit: 3 },
-      { id: 'clara', name: 'Clara Sterling', role: 'Head Housekeeper', digit: 4 },
+      {
+        id: 'evelyn',
+        name: 'Lady Evelyn Vance',
+        role: 'Niece & Gardener',
+        digit: 1,
+        area: 'greenhouse',
+        clearedBy: "Gardener's Log (Greenhouse) — left at 10:30 PM.",
+      },
+      {
+        id: 'croft',
+        name: 'Dr. Julian Croft',
+        role: 'Family Physician & Foundation Treasurer',
+        digit: 2,
+        area: 'study',
+        guilty: true,
+        clearedBy: 'No verified alibi — Cayman Account #8841, medical glove trace, and "J.C." vial.',
+      },
+      {
+        id: 'marcus',
+        name: 'Marcus Thorne',
+        role: 'Business Partner',
+        digit: 3,
+        area: 'detective',
+        clearedBy: "Footman's Statement (Case Board) — locked out on the rain-soaked Terrace during the storm.",
+      },
+      {
+        id: 'clara',
+        name: 'Clara Sterling',
+        role: 'Head Housekeeper',
+        digit: 4,
+        area: 'kitchen',
+        clearedBy: 'Kitchen & Tea Log (Kitchen) — left at 10:45 PM, before the 11:05 PM brew.',
+      },
     ],
     objective: {
       killer: 'Dr. Julian Croft',
@@ -21,191 +54,17 @@ export function generateMidnightWillMission(seed = 'MIDNIGHT') {
       motive: '$250,000 Embezzlement from the Vance Foundation',
       hidingPlace: 'Inside the Study Mantel Clock',
     },
-    foyer: {
-      guestbook: [
-        { role: 'Physician', name: 'Dr. Julian Croft', seat: 3 },
-        { role: 'Partner', name: 'Marcus Thorne', seat: 7 },
-        { role: 'Niece', name: 'Lady Evelyn Vance', seat: 2 },
-        { role: 'Housekeeper', name: 'Clara Sterling', seat: 'On Duty' },
-      ],
-      coatRack: [
-        { id: 'croft', name: 'Dr. Julian Croft', role: 'Physician', tag: '#3', item: 'Doctor’s Overcoat' },
-        { id: 'marcus', name: 'Marcus Thorne', role: 'Partner', tag: '#7', item: 'Silk Top Hat & Cane' },
-        { id: 'evelyn', name: 'Lady Evelyn Vance', role: 'Niece', tag: '#2', item: 'Emerald Shawl' },
-        { id: 'clara', name: 'Clara Sterling', role: 'Housekeeper', tag: 'Staff', item: 'Housekeeper Cape' },
-      ],
-      seatingPlaque: 'Physician – Partner – Niece',
-      seatingCode: '372',
-      hourClue: 'Hour of death: 11',
-      poem: 'Four guests watch in silence along the eastern wall.\nCast violet light upon their frames to wake what darkness hides.\nOrder their glowing Roman seals I through IV to unlock the Parlor Cryptex.',
-      // Displayed out of Roman-numeral order along East wall so players order I → IV to spell TIME
-      portraits: [
-        {
-          id: 'croft',
-          roman: 'III',
-          order: 3,
-          wallZ: -3.6,
-          name: 'Dr. Julian Croft',
-          subtitle: 'Physician & Treasurer',
-          nameplatePrefix: 'DR. CROFT · FA',
-          underlined: 'M',
-          nameplateSuffix: 'ILY PHYSICIAN',
-          accent: '#6a4c93',
-        },
-        {
-          id: 'marcus',
-          roman: 'I',
-          order: 1,
-          wallZ: -1.2,
-          name: 'Marcus Thorne',
-          subtitle: 'Business Partner',
-          nameplatePrefix: 'MARCUS ',
-          underlined: 'T',
-          nameplateSuffix: 'HORNE',
-          accent: '#8c5a3c',
-        },
-        {
-          id: 'clara',
-          roman: 'IV',
-          order: 4,
-          wallZ: 1.2,
-          name: 'Clara Sterling',
-          subtitle: 'Head Housekeeper',
-          nameplatePrefix: 'CLARA ST',
-          underlined: 'E',
-          nameplateSuffix: 'RLING',
-          accent: '#64748b',
-        },
-        {
-          id: 'evelyn',
-          roman: 'II',
-          order: 2,
-          wallZ: 3.6,
-          name: 'Lady Evelyn Vance',
-          subtitle: 'Niece & Botanist',
-          nameplatePrefix: 'EVELYN VANCE · N',
-          underlined: 'I',
-          nameplateSuffix: 'ECE',
-          accent: '#2f7a58',
-        },
-      ],
-      cryptexCode: 'TIME',
-      minuteClue: 'Half past the hour: 30',
-      clockTarget: { hour: 11, minute: 30 },
-    },
-    conservatory: {
-      jars: [
-        { id: 'foxglove', itemId: 'jar-foxglove', name: 'Foxglove', expected: 150, actual: 146, diff: 4, color: '#9b6bff', spot: 'NW Planter Bed', note: 'Missing 4g!' },
-        { id: 'hemlock', itemId: 'jar-hemlock', name: 'Hemlock', expected: 200, actual: 192, diff: 8, color: '#34b876', spot: 'SW Potting Shelf', note: '' },
-        { id: 'belladonna', itemId: 'jar-belladonna', name: 'Belladonna', expected: 110, actual: 105, diff: 5, color: '#e04f4f', spot: 'South Stone Bench', note: '' },
-      ],
-      scaleCode: '485',
-      valveChartLeft: 'North = 3, East = 1',
-      valveChartRight: 'South = 4, West = 2',
-      moonlightSource: { x: 2.4, z: 4.4, dx: 1, dz: 0 },
-      moonflowerTarget: { x: 3.2, z: -4.6 },
-      mirrors: [
-        { id: 'm1', label: 'Brass Mirror #1', x: 6.8, z: 4.4, initDir: 1, targetDir: 3 },
-        { id: 'm2', label: 'Brass Mirror #2', x: 6.8, z: -0.4, initDir: 4, targetDir: 5 },
-        { id: 'm3', label: 'Brass Mirror #3', x: 3.2, z: -0.4, initDir: 7, targetDir: 1 },
-      ],
-      blueprintCode: 'LEAF',
-      gardenerNote: "Gardener's Note: Lady Evelyn was pruning orchids at 11:10–11:25 PM (clears Evelyn's alibi).",
-      valveTarget: { north: 3, east: 1, south: 4, west: 2 },
-    },
-    library: {
-      floorPlan: [
-        { id: 'study', num: 0, name: 'Study' },
-        { id: 'terrace', num: 2, name: 'Terrace' },
-        { id: 'kitchen', num: 6, name: 'Kitchen' },
-        { id: 'conservatory', num: 9, name: 'Conservatory' },
-      ],
-      witnessSlips: [
-        { id: 'slip-1', spot: 'West Corkboard', suspectId: 'clara', text: 'Cook: Clara never left the Kitchen all evening.', status: 'Cleared' },
-        { id: 'slip-2', spot: 'Reading Lectern', suspectId: 'marcus', text: 'Footman: Marcus was soaked by rain on the Terrace.', status: 'Cleared' },
-        { id: 'slip-3', spot: 'Bookshelf Nook', suspectId: 'evelyn', text: 'Gardener: Evelyn was pruning orchids in the Conservatory.', status: 'Cleared' },
-        { id: 'slip-4', spot: 'East Side Table', suspectId: 'croft', text: 'Butler: Library was empty at 11:05—Dr. Croft lied! A shadow slipped out of the Study at 11:15 PM.', status: 'Contradiction' },
-      ],
-      pawnTargets: {
-        clara: 'kitchen',
-        marcus: 'terrace',
-        croft: 'study',
-        evelyn: 'conservatory',
-      },
-      alibiPlaque: 'Housekeeper – Partner – Physician – Niece',
-      alibiCode: '6209',
-      coronerNote: 'Clear, odorless, mimicked cardiac arrest',
-      butlerLog: 'Killer left the Study at 11:15 PM (accurate hallway clock).',
-      vials: [
-        {
-          id: 'aconite',
-          itemId: 'vial-1',
-          num: 1,
-          label: 'Unlabeled Vial #1',
-          name: 'Aconite',
-          appearance: 'Bright Blue Flame',
-          reaction: 'Flares into a bright blue flame over the spirit burner!',
-          color: '#3b82f6',
-          baseCode: 'ACON',
-        },
-        {
-          id: 'arsenic',
-          itemId: 'vial-2',
-          num: 2,
-          label: 'Unlabeled Vial #2',
-          name: 'Arsenic',
-          appearance: 'Cloudy White Smoke',
-          reaction: 'Billows thick puffs of cloudy white smoke!',
-          color: '#cbd5e1',
-          baseCode: 'ARSE',
-        },
-        {
-          id: 'belladonna',
-          itemId: 'vial-3',
-          num: 3,
-          label: 'Unlabeled Vial #3',
-          name: 'Belladonna',
-          appearance: 'Amber-Orange Glow',
-          reaction: 'Turns a vivid amber-orange in the reagent dish!',
-          color: '#f59e0b',
-          baseCode: 'BELL',
-        },
-        {
-          id: 'foxglove',
-          itemId: 'vial-4',
-          num: 4,
-          label: 'Unlabeled Vial #4',
-          name: 'Foxglove / Digitalis',
-          appearance: 'Crystal Clear & Odorless',
-          reaction: 'Stays crystal clear & odorless — matches the Coroner’s Slip! Base engraved: DIGI.',
-          color: '#e0f2fe',
-          baseCode: 'DIGI',
-          isPoison: true,
-        },
-      ],
-      toxicologyCode: 'DIGI',
-      bookPart1: '1. Crimson, 2. Gold',
-      bookPart2: '3. Navy, 4. Emerald',
-      books: [
-        { id: 'crimson', itemId: 'book-crimson', label: 'Crimson', title: 'Toxic Botany', hex: '#c83e4d', startsOnShelf: true },
-        { id: 'gold', itemId: 'book-gold', label: 'Gold', title: 'Vance Horology', hex: '#e8a435', startsOnShelf: false, spot: 'SW Reading Table' },
-        { id: 'navy', itemId: 'book-navy', label: 'Navy', title: 'Maritime Law', hex: '#2f5aa8', startsOnShelf: true },
-        { id: 'emerald', itemId: 'book-emerald', label: 'Emerald', title: 'Conservatory Ledger', hex: '#2a9d6f', startsOnShelf: false, spot: 'SE Reading Stool' },
-      ],
-      bookSequence: ['crimson', 'gold', 'navy', 'emerald'],
-    },
-    study: {
-      fragment1: 'Vance Foundation Audit: $250,000 Embezzled',
-      fragment2: 'Cayman Account #8841 — Dr. Julian Croft',
-      uvText: 'Mantel Box = Account #8841',
-      ledgerCode: '8841',
-      clockTag: 'Runs 5 min FAST',
-      butlerTime: '11:15 PM',
-      mantelTarget: { hour: 11, minute: 20 },
+    detective: {
+      coronerReport:
+        'Clear, odorless poison, mimicked a heart attack. Time of death approximately 11:30 PM.',
+      crimeScene:
+        'Overturned porcelain teacup on the crime scene tray. Faint botanical sheen along the rim—bring the UV Flashlight to inspect residue across the hall.',
+      footmanStatement:
+        "Footman's Statement: Marcus Thorne was locked out on the rain-soaked Terrace from 10:40 PM through 11:30 PM during the storm (clears Marcus).",
       safeColumns: [
         {
           index: 0,
-          label: 'Digit 1 — The Killer',
+          label: 'Digit 1 — WHO (Killer)',
           options: [
             { digit: 1, label: 'Evelyn' },
             { digit: 2, label: 'Dr. Croft' },
@@ -215,17 +74,17 @@ export function generateMidnightWillMission(seed = 'MIDNIGHT') {
         },
         {
           index: 1,
-          label: 'Digit 2 — The Poison',
+          label: 'Digit 2 — HOW (Poison)',
           options: [
             { digit: 1, label: 'Aconite' },
-            { digit: 2, label: 'Arsenic' },
+            { digit: 2, label: 'Hemlock' },
             { digit: 3, label: 'Foxglove' },
             { digit: 4, label: 'Belladonna' },
           ],
         },
         {
           index: 2,
-          label: 'Digit 3 — The Motive',
+          label: 'Digit 3 — WHY (Motive)',
           options: [
             { digit: 1, label: 'Embezzlement' },
             { digit: 2, label: 'Buyout' },
@@ -235,16 +94,124 @@ export function generateMidnightWillMission(seed = 'MIDNIGHT') {
         },
         {
           index: 3,
-          label: 'Digit 4 — Hiding Place',
+          label: 'Digit 4 — WHERE (Hiding Place)',
           options: [
-            { digit: 1, label: 'Conservatory' },
-            { digit: 2, label: 'Library' },
-            { digit: 3, label: 'Kitchen' },
+            { digit: 1, label: 'Greenhouse Cabinet' },
+            { digit: 2, label: 'Kitchen Pantry' },
+            { digit: 3, label: 'Study Fireplace' },
             { digit: 4, label: 'Mantel Clock' },
           ],
         },
       ],
       safeCode: '2314',
+    },
+    greenhouse: {
+      jars: [
+        {
+          id: 'foxglove',
+          itemId: 'jar-foxglove',
+          name: 'Foxglove',
+          expected: 150,
+          actual: 146,
+          diff: 4,
+          color: '#9b6bff',
+          spot: 'NW Planter Bed',
+        },
+        {
+          id: 'hemlock',
+          itemId: 'jar-hemlock',
+          name: 'Hemlock',
+          expected: 200,
+          actual: 192,
+          diff: 8,
+          color: '#34b876',
+          spot: 'SW Greenhouse Bench',
+        },
+        {
+          id: 'belladonna',
+          itemId: 'jar-belladonna',
+          name: 'Belladonna',
+          expected: 110,
+          actual: 105,
+          diff: 5,
+          color: '#e04f4f',
+          spot: 'NE Greenhouse Planter',
+        },
+      ],
+      cabinetCode: '485',
+      twistNote:
+        'Leaves clipped at 10:50 PM and carried toward the Kitchen—no stove or boiling gear here.',
+      gardenerLog:
+        "Gardener's Log: Lady Evelyn Vance finished tending the orchids and left the Greenhouse at 10:30 PM (clears Evelyn).",
+      letterHalf1:
+        'I uncovered the missing $250,000 from the Vance Foundation. Tomorrow morning I am turning the audit over to the police—',
+    },
+    kitchen: {
+      residueTrail:
+        'UV reveals scrubbed botanical residue along the sink drain and medical glove smudges trailing east toward the 4 unmarked bottles.',
+      bottles: [
+        {
+          id: 'hemlock',
+          itemId: 'bottle-1',
+          num: 1,
+          label: 'Unmarked Bottle #1',
+          name: 'Hemlock',
+          appearance: 'Cloudy White Steam',
+          reaction: 'Billows cloudy white steam with a sharp musty odor. Base stamped: HEML.',
+          color: '#cbd5e1',
+          baseCode: 'HEML',
+        },
+        {
+          id: 'aconite',
+          itemId: 'bottle-2',
+          num: 2,
+          label: 'Unmarked Bottle #2',
+          name: 'Aconite',
+          appearance: 'Bright Blue Flame',
+          reaction: 'Flares into a bright blue flame over the burner. Base stamped: ACON.',
+          color: '#3b82f6',
+          baseCode: 'ACON',
+        },
+        {
+          id: 'belladonna',
+          itemId: 'bottle-3',
+          num: 3,
+          label: 'Unmarked Bottle #3',
+          name: 'Belladonna',
+          appearance: 'Amber-Orange Tint',
+          reaction: 'Turns a vivid amber-orange in the testing pan. Base stamped: BELL.',
+          color: '#f59e0b',
+          baseCode: 'BELL',
+        },
+        {
+          id: 'foxglove',
+          itemId: 'bottle-4',
+          num: 4,
+          label: 'Unmarked Bottle #4',
+          name: 'Foxglove / Digitalis',
+          appearance: 'Crystal Clear & Odorless',
+          reaction: 'Remains crystal clear and odorless when heated. Base stamped: DIGI.',
+          color: '#e0f2fe',
+          baseCode: 'DIGI',
+          isPoison: true,
+        },
+      ],
+      pantryCode: 'DIGI',
+      teaLog:
+        'Kitchen & Tea Log: Clara Sterling left the Kitchen at 10:45 PM (clears Clara). Kettle boiled at 11:05 PM; tea tray carried to the Study at 11:15 PM.',
+      teaTime: '11:15 PM',
+      matchbook:
+        'Study Matchbook & Ash: Singed matchbook from the Study with fresh paper ash—search the Study Fireplace.',
+    },
+    study: {
+      letterHalf2: 'traced directly to Cayman Account #8841 — Dr. Julian Croft',
+      uvText: 'Study Strongbox = Account #8841',
+      strongboxCode: '8841',
+      clockTag:
+        'My Mantel Clock runs 5 min FAST — hidden compartment opens at my nightly tea time.',
+      mantelTarget: { hour: 11, minute: 20 },
+      vialEngraving:
+        'Empty Foxglove Vial engraved "J.C." — Dr. Julian Croft’s initials, hidden inside the Study Mantel Clock.',
     },
   };
 }
