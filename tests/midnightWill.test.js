@@ -483,3 +483,40 @@ test('Every Manor room and Waiting Room has a full solid roof and clamps camera 
   );
   assert.equal(waitingHasRoof, true, 'Waiting Room is missing a full roof slab');
 });
+
+test('Dropped items appear physically on the floor with labels and can be picked up by another player', () => {
+  const mission = generateMidnightWillMission('MIDNIGHT');
+  let state = createInitialMidnightWillState(mission);
+
+  // Player 1 picks up UV Flashlight in Foyer
+  state = dispatchRoom(state, { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' }, mission).roomState;
+  assert.equal(state.heldItems.p1, 'uv-flashlight');
+
+  const geomBeforeDrop = buildManorGeometryList('foyer', state, mission, 1.0, []);
+
+  // Player 1 drops UV Flashlight at (1.5, 2.0) in Foyer
+  state = dispatchRoom(state, { type: 'DROP_ITEM', roomId: 'foyer', x: 1.5, z: 2.0 }, mission).roomState;
+  assert.equal(state.heldItems.p1, null);
+  assert.equal(state.droppedItems.length, 1);
+  assert.equal(state.droppedItems[0].itemId, 'uv-flashlight');
+  assert.equal(state.droppedItems[0].roomId, 'foyer');
+  assert.equal(state.droppedItems[0].x, 1.5);
+  assert.equal(state.droppedItems[0].z, 2.0);
+
+  // 3D floor geometry & floating label appear at drop spot
+  const geomAfterDrop = buildManorGeometryList('foyer', state, mission, 1.0, []);
+  assert.ok(geomAfterDrop.length > geomBeforeDrop.length, 'Expected 3D floor mesh for dropped UV Flashlight');
+  const signs = getWallSigns('foyer', mission, state, []);
+  assert.ok(signs.some((s) => s.title === 'DROPPED ITEM' && s.text.includes('UV Flashlight')));
+
+  // Player 2 approaches drop spot, sees [E] Pick Up prompt, and picks it up
+  const near = getNearbyInteractable('foyer', 1.5, 2.2, state, 'p2');
+  assert.equal(near?.id, 'dropped-uv-flashlight');
+  const directAction = midnightWillRoom.handleDirectInteract(near.id, state, mission, 'p2');
+  assert.deepEqual(directAction, { type: 'PICKUP_ITEM', itemId: 'uv-flashlight' });
+
+  state = reduceMidnightWillAction(state, directAction, mission, { playerId: 'p2', playerName: 'Player2' }).roomState;
+  assert.equal(state.heldItems.p2, 'uv-flashlight');
+  assert.equal(state.uvOnByPlayer.p2, true);
+  assert.equal(state.droppedItems.length, 0);
+});

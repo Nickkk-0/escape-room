@@ -73,6 +73,7 @@ export function mountWaitingLobbyView(
               : `<button type="button" class="btn btn-sm ${sidePanelMode === 'invite' ? 'btn-teal' : ''}" id="waiting-invite-btn">Invite</button>`
           }
           <button type="button" class="btn btn-sm ${sidePanelMode === 'settings' ? 'btn-teal' : ''}" id="waiting-settings-btn">Settings</button>
+          <button type="button" class="btn btn-sm" id="hud-pov-btn" title="Switch Camera POV (F)">[F] 1st POV</button>
           <button type="button" class="btn btn-sm ${touchMode ? 'btn-teal' : ''}" id="waiting-joystick-btn" title="Toggle On-Screen Touch Joystick">
             ${touchMode ? 'Joystick: ON' : 'Joystick'}
           </button>
@@ -106,7 +107,7 @@ export function mountWaitingLobbyView(
             <button type="submit" class="btn btn-teal btn-sm">Send</button>
           </form>
           <div class="hud-quick-emotes">
-            <button type="button" class="btn btn-sm btn-ghost" id="btn-waiting-wave">[F] Wave</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-waiting-wave">[V] Wave</button>
           </div>
         </div>
       </div>
@@ -114,7 +115,7 @@ export function mountWaitingLobbyView(
       <!-- Bottom-Right Controls & Start Button -->
       <div class="hud-bottom-right">
         <div class="controls-legend">
-          Click View to Look (Esc Cursor) · WASD Move · Space Jump · Q/R Cam · F Wave
+          Click View to Look (Esc Cursor) · WASD Move · Space Jump · F POV · Q/R Cam · V Wave
         </div>
         <div id="waiting-start-wrap"></div>
       </div>
@@ -129,6 +130,7 @@ export function mountWaitingLobbyView(
           <div class="touch-joystick-knob" id="touch-joystick-knob"></div>
         </div>
         <div class="touch-action-cluster">
+          <button type="button" class="btn btn-ghost touch-action-btn" id="btn-mobile-pov">1st POV</button>
           <button type="button" class="btn btn-ghost touch-action-btn" id="btn-mobile-wave">Wave</button>
           <button type="button" class="btn btn-teal touch-action-btn" id="btn-mobile-jump">Jump</button>
           <button type="button" class="btn btn-primary touch-action-btn" id="btn-mobile-use" disabled>Use</button>
@@ -424,6 +426,8 @@ export function mountWaitingLobbyView(
     joyPad.addEventListener('pointercancel', resetStick);
   }
 
+  root.querySelector('#hud-pov-btn')?.addEventListener('click', () => world.cycleCameraMode());
+  root.querySelector('#btn-mobile-pov')?.addEventListener('click', () => world.cycleCameraMode());
   root.querySelector('#btn-mobile-jump')?.addEventListener('click', () => world.triggerJump());
   root.querySelector('#btn-mobile-use')?.addEventListener('click', () => world.triggerInteract());
   root.querySelector('#btn-mobile-wave')?.addEventListener('click', () => world.triggerWave());

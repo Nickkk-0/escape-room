@@ -14,6 +14,7 @@ import {
   resolvePlayerMovement,
   STATION_ROOMS,
 } from '../src/engine3d/stationMap.js';
+import { CAMERA_MODES, computeCameraPose } from '../src/engine3d/worldController.js';
 import { generateHeliosMission } from '../src/rooms/space-station/generator.js';
 import { createInitialSpaceStationState } from '../src/rooms/space-station/state.js';
 
@@ -113,4 +114,25 @@ test('stationMap isolates rooms, spawns 12+ players without overlap, clamps came
     const expectedMaxY = rm.id === 'launchbay' ? 4.86 : 3.66;
     assert.ok(cam[1] <= expectedMaxY, `Station camera Y (${cam[1]}) exceeded ceiling in ${rm.id}`);
   }
+});
+
+test('computeCameraPose supports first, second, and third person POVs', () => {
+  assert.deepEqual(CAMERA_MODES, ['first', 'second', 'third']);
+  const local = { x: 0, y: 0, z: 2 };
+  const cam = { yaw: 0, pitch: 0.25, distance: 5.0 };
+
+  const first = computeCameraPose('first', local, { yaw: 0, pitch: 0, distance: 5.0 }, clampCameraToRoom, 'power');
+  assert.equal(first.hideLocalAvatar, true);
+  assert.equal(first.eye[0], 0);
+  assert.ok(Math.abs(first.eye[1] - 1.88) < 0.01);
+  assert.equal(first.eye[2], 2);
+  assert.ok(first.target[2] < first.eye[2], 'First-person target should be in front (-Z) when yaw=0');
+
+  const second = computeCameraPose('second', local, cam, clampCameraToRoom, 'power');
+  assert.equal(second.hideLocalAvatar, false);
+  assert.ok(second.eye[2] < local.z, 'Second-person camera should sit in front of player looking back');
+
+  const third = computeCameraPose('third', local, cam, clampCameraToRoom, 'power');
+  assert.equal(third.hideLocalAvatar, false);
+  assert.ok(third.eye[2] > local.z, 'Third-person camera should sit behind player looking forward');
 });

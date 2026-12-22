@@ -84,6 +84,7 @@ export function createInitialMidnightWillState(mission = null) {
     heldItems: {},
     uvOnByPlayer: {},
     uvFlashlightFound: false,
+    droppedItems: [],
     foyer: {
       seatingDials: [0, 0, 0],
       seatingSolved: false,
@@ -292,6 +293,7 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
 
   if (!next.heldItems) next.heldItems = {};
   if (!next.uvOnByPlayer) next.uvOnByPlayer = {};
+  if (!Array.isArray(next.droppedItems)) next.droppedItems = [];
 
   switch (action.type) {
     // =====================================================
@@ -301,7 +303,11 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
       const itemId = String(action.itemId || '');
       if (!HELD_ITEM_LABELS[itemId]) return { roomState };
 
+      // Remove from floor if it was dropped there
+      next.droppedItems = next.droppedItems.filter((d) => d.itemId !== itemId);
+
       if (itemId === 'uv-flashlight') {
+        const firstFind = !next.uvFlashlightFound;
         next.uvFlashlightFound = true;
         next.heldItems[playerId] = 'uv-flashlight';
         next.uvOnByPlayer[playerId] = true;
@@ -311,22 +317,29 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           room: 'Room 1',
           note: 'Press [U] to shine violet light on portraits & ledgers',
         });
-        upsertById(next.notebook, {
-          id: 'uv-found',
-          roomId: 'foyer',
-          roomLabel: 'Room 1 · Foyer',
-          title: 'Found UV Flashlight',
-          facts: [
-            'Equipped the loose UV Flashlight! Press [U] to toggle the live 3D violet beam.',
-            'Shine it on the 4 East Wall Portraits in Room 1, and keep it for Lord Vance’s Study in Room 4.',
-          ],
-        });
+        if (firstFind) {
+          upsertById(next.notebook, {
+            id: 'uv-found',
+            roomId: 'foyer',
+            roomLabel: 'Room 1 · Foyer',
+            title: 'Found UV Flashlight',
+            facts: [
+              'Equipped the loose UV Flashlight! Press [U] to toggle the live 3D violet beam.',
+              'Shine it on the 4 East Wall Portraits in Room 1, and keep it for Lord Vance’s Study in Room 4.',
+            ],
+          });
+        }
         return {
           roomState: next,
-          sound: 'success',
-          sectorId: 'foyer',
+          sound: firstFind ? 'success' : 'click',
+          sectorId: firstFind ? 'foyer' : undefined,
           logs: [`${actor} picked up the UV Flashlight! Press [U] to toggle the violet beam.`],
-          toast: { tone: 'teal', text: 'UV Flashlight equipped & ON! Shine it on the 4 East Wall Portraits.' },
+          toast: {
+            tone: 'teal',
+            text: firstFind
+              ? 'UV Flashlight equipped & ON! Shine it on the 4 East Wall Portraits.'
+              : 'Picked up UV Flashlight (beam ON).',
+          },
         };
       }
 
@@ -342,12 +355,24 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
     case 'DROP_ITEM': {
       const cur = next.heldItems[playerId];
       if (!cur) return { roomState };
+      const validRooms = new Set(MANOR_ROOMS.map((r) => r.id));
+      const roomId = validRooms.has(action.roomId) ? action.roomId : 'foyer';
+      const rawX = Number.isFinite(Number(action.x)) ? Number(action.x) : 0;
+      const rawZ = Number.isFinite(Number(action.z)) ? Number(action.z) : 0;
+      const x = Number(Math.max(-8.4, Math.min(8.4, rawX)).toFixed(2));
+      const z = Number(Math.max(-6.4, Math.min(6.4, rawZ)).toFixed(2));
+
       next.heldItems[playerId] = null;
       next.uvOnByPlayer[playerId] = false;
+      next.droppedItems = next.droppedItems.filter((d) => d.itemId !== cur);
+      next.droppedItems.push({ itemId: cur, roomId, x, z, droppedBy: actor });
+
+      const label = HELD_ITEM_LABELS[cur] || cur;
       return {
         roomState: next,
         sound: 'click',
-        toast: { tone: 'amber', text: `Put down ${HELD_ITEM_LABELS[cur] || cur}.` },
+        logs: [`${actor} dropped ${label} on the floor.`],
+        toast: { tone: 'amber', text: `Dropped ${label} — anyone can pick it up with [E].` },
       };
     }
 
@@ -357,6 +382,14 @@ export function reduceMidnightWillAction(roomState, action, mission, context = {
           roomState: next,
           sound: 'error',
           toast: { tone: 'crimson', text: 'Find the loose UV Flashlight in Room 1 (The Grand Foyer) first!' },
+        };
+      }
+      const droppedUv = next.droppedItems.find((d) => d.itemId === 'uv-flashlight');
+      if (droppedUv && next.heldItems[playerId] !== 'uv-flashlight') {
+        return {
+          roomState: next,
+          sound: 'error',
+          toast: { tone: 'amber', text: 'The UV Flashlight is on the floor — walk over and press [E] to pick it up!' },
         };
       }
       if (next.heldItems[playerId] !== 'uv-flashlight') {
