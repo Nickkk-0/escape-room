@@ -385,12 +385,11 @@ const DROPPED_ITEM_LABELS = {
   'signed-will': 'Signed Will & Exit Key',
 };
 
-export function getNearbyInteractable(roomId, x, z, roomState, playerId = null) {
+export function getActiveInteractables(roomId, roomState, playerId = null) {
   const held = playerId ? roomState?.heldItems?.[playerId] || null : null;
   const droppedList = Array.isArray(roomState?.droppedItems) ? roomState.droppedItems : [];
   const droppedSet = new Set(droppedList.map((d) => d.itemId));
-  let closest = null;
-  let bestDist = Infinity;
+  const active = [];
 
   for (const item of MANOR_INTERACTABLES) {
     if (item.roomId !== roomId) continue;
@@ -400,108 +399,109 @@ export function getNearbyInteractable(roomId, x, z, roomState, playerId = null) 
     if (item.id === 'cons-jar-foxglove' && (held === 'jar-foxglove' || droppedSet.has('jar-foxglove') || roomState?.conservatory?.scaleSolved)) continue;
     if (item.id === 'cons-jar-hemlock' && (held === 'jar-hemlock' || droppedSet.has('jar-hemlock') || roomState?.conservatory?.scaleSolved)) continue;
     if (item.id === 'cons-jar-belladonna' && (held === 'jar-belladonna' || droppedSet.has('jar-belladonna') || roomState?.conservatory?.scaleSolved)) continue;
+    // Once the 4 compass valves are solved and the Terrarium opens, disable the valves (and terrarium panel while key is still inside) so the Library Key is never blocked
+    if (item.id.startsWith('cons-valve-') && roomState?.conservatory?.terrariumOpened) continue;
+    if (item.id === 'cons-valves' && roomState?.conservatory?.terrariumOpened && !roomState?.conservatory?.libraryKeyPickedUp) continue;
     if (item.id.startsWith('lib-vial-') && droppedSet.has(item.id.replace('lib-', ''))) continue;
     if (item.id === 'lib-book-pickup-gold' && (held === 'book-gold' || droppedSet.has('book-gold') || roomState?.library?.shelvedBooks?.includes('gold'))) continue;
     if (item.id === 'lib-book-pickup-emerald' && (held === 'book-emerald' || droppedSet.has('book-emerald') || roomState?.library?.shelvedBooks?.includes('emerald'))) continue;
     if (item.id === 'study-tongs' && (held === 'fireplace-tongs' || droppedSet.has('fireplace-tongs') || roomState?.study?.frag2Rescued)) continue;
     if (item.id === 'study-fireplace' && roomState?.study?.frag2Rescued) continue;
 
-    const d = Math.hypot(x - item.x, z - item.z);
-    if (d <= item.radius && d < bestDist) {
-      bestDist = d;
-      closest = item;
-    }
+    active.push(item);
   }
 
   // Player-dropped items resting on the floor in this room
   for (const dropped of droppedList) {
     if (dropped.roomId !== roomId) continue;
-    const dist = Math.hypot(x - dropped.x, z - dropped.z);
-    if (dist <= 2.1 && dist < bestDist) {
-      bestDist = dist;
-      const label = DROPPED_ITEM_LABELS[dropped.itemId] || dropped.itemId;
-      closest = {
-        id: `dropped-${dropped.itemId}`,
-        roomId,
-        label,
-        promptText: `[E] Pick Up ${label}`,
-        mobileLabel: 'Pick Up',
-        x: dropped.x,
-        y: 0.4,
-        z: dropped.z,
-      };
-    }
+    const label = DROPPED_ITEM_LABELS[dropped.itemId] || dropped.itemId;
+    active.push({
+      id: `dropped-${dropped.itemId}`,
+      roomId,
+      label,
+      promptText: `[E] Pick Up ${label}`,
+      mobileLabel: 'Pick Up',
+      x: dropped.x,
+      y: 0.4,
+      z: dropped.z,
+      radius: 2.1,
+    });
   }
 
   // Room 2C: Dropped Library Key at Terrarium & Unlock North Door with Key
   if (roomId === 'conservatory' && roomState?.conservatory?.terrariumOpened && !roomState?.conservatory?.valvesSolved) {
     if (!roomState?.conservatory?.libraryKeyPickedUp) {
-      const dk = Math.hypot(x - 0, z - -3.8);
-      if (dk <= 2.3 && dk < bestDist) {
-        bestDist = dk;
-        closest = {
-          id: 'cons-library-key',
-          roomId,
-          label: 'Brass Library Key',
-          promptText: '[E] Pick Up Brass Library Key',
-          mobileLabel: 'Take Key',
-          x: 0,
-          y: 1.3,
-          z: -3.8,
-        };
-      }
+      active.push({
+        id: 'cons-library-key',
+        roomId,
+        label: 'Brass Library Key',
+        promptText: '[E] Pick Up Brass Library Key',
+        mobileLabel: 'Take Key',
+        x: 0,
+        y: 1.3,
+        z: -3.8,
+        radius: 2.4,
+      });
     } else {
-      const dd = Math.hypot(x - 0, z - -6.2);
-      if (dd <= 2.3 && dd < bestDist) {
-        bestDist = dd;
-        closest = {
-          id: 'cons-north-door',
-          roomId,
-          label: 'Unlock Library Door',
-          promptText: '[E] Unlock North Door with Library Key',
-          mobileLabel: 'Unlock Door',
-          x: 0,
-          y: 1.4,
-          z: -6.2,
-        };
-      }
+      active.push({
+        id: 'cons-north-door',
+        roomId,
+        label: 'Unlock Library Door',
+        promptText: '[E] Unlock North Door with Library Key',
+        mobileLabel: 'Unlock Door',
+        x: 0,
+        y: 1.4,
+        z: -6.2,
+        radius: 2.3,
+      });
     }
   }
 
   // Room 4C: Grab Signed Will directly from the open Final Testament Safe
   if (roomId === 'study' && roomState?.study?.safeDoorOpen && !roomState?.study?.safeSolved) {
-    const dw = Math.hypot(x - 0, z - -4.5);
-    if (dw <= 2.6) {
-      return {
-        id: 'study-will',
-        roomId,
-        label: 'Signed Will & Exit Key',
-        promptText: '[E] Grab Signed Will & Escape!',
-        mobileLabel: 'Grab Will',
-        x: 0,
-        y: 1.4,
-        z: -4.5,
-      };
-    }
+    active.push({
+      id: 'study-will',
+      roomId,
+      label: 'Signed Will & Exit Key',
+      promptText: '[E] Grab Signed Will & Escape!',
+      mobileLabel: 'Grab Will',
+      x: 0,
+      y: 1.4,
+      z: -4.5,
+      radius: 2.6,
+      priority: true,
+    });
   }
 
   const nextId = getNextRoomId(roomId);
   if (nextId && isRoomSolved(roomState, roomId)) {
     const nextMeta = getRoomMeta(nextId);
-    const d = Math.hypot(x - 0, z - -6.3);
-    if (d <= 2.2 && d < bestDist) {
-      bestDist = d;
-      closest = { id: 'airlock-next', roomId, label: `Enter ${nextMeta.name}`, x: 0, y: 1.4, z: -6.3 };
-    }
+    active.push({ id: 'airlock-next', roomId, label: `Enter ${nextMeta.name}`, x: 0, y: 1.4, z: -6.3, radius: 2.2 });
   }
 
   const prevId = getPrevRoomId(roomId);
   if (prevId) {
     const prevMeta = getRoomMeta(prevId);
-    const d = Math.hypot(x - 0, z - 6.3);
-    if (d <= 2.1 && d < bestDist) {
+    active.push({ id: 'airlock-prev', roomId, label: `Return to ${prevMeta.name}`, x: 0, y: 1.4, z: 6.3, radius: 2.1 });
+  }
+
+  return active;
+}
+
+export function getNearbyInteractable(roomId, x, z, roomState, playerId = null) {
+  const held = playerId ? roomState?.heldItems?.[playerId] || null : null;
+  const active = getActiveInteractables(roomId, roomState, playerId);
+  let closest = null;
+  let bestDist = Infinity;
+
+  for (const item of active) {
+    const d = Math.hypot(x - item.x, z - item.z);
+    if (item.priority && d <= item.radius) {
+      return item;
+    }
+    if (d <= item.radius && d < bestDist) {
       bestDist = d;
-      closest = { id: 'airlock-prev', roomId, label: `Return to ${prevMeta.name}`, x: 0, y: 1.4, z: 6.3 };
+      closest = item;
     }
   }
 
@@ -1451,6 +1451,7 @@ export const MANOR_WORLD_MAP = {
   getSpawnPositionForPlayer,
   clampCameraToRoom,
   resolvePlayerMovement,
+  getActiveInteractables,
   getNearbyInteractable,
   getExitTrigger,
   getStandingFloorTrigger: () => null,

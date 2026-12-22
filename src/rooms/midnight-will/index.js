@@ -137,6 +137,27 @@ export const midnightWillRoom = {
   generateMission: generateMidnightWillMission,
   createInitialState: createInitialMidnightWillState,
   reduceAction: reduceMidnightWillAction,
+  onPlayerDisconnect(roomState, player) {
+    if (!roomState || !player?.id || roomState.heldItems?.[player.id] !== 'uv-flashlight') {
+      return roomState;
+    }
+    const next = structuredClone(roomState);
+    const validRooms = new Set(MANOR_ROOMS.map((r) => r.id));
+    const roomId = validRooms.has(player.sectorId) ? player.sectorId : 'foyer';
+    next.heldItems[player.id] = null;
+    if (next.uvOnByPlayer) next.uvOnByPlayer[player.id] = false;
+    next.droppedItems = (Array.isArray(next.droppedItems) ? next.droppedItems : []).filter(
+      (d) => d.itemId !== 'uv-flashlight',
+    );
+    next.droppedItems.push({
+      itemId: 'uv-flashlight',
+      roomId,
+      x: 0,
+      z: 1.5,
+      droppedBy: player.name || 'Player',
+    });
+    return next;
+  },
   shouldTick: () => false,
   getIntroMessage() {
     return '11:30 PM Lockdown Active! Search the Grand Foyer for the loose UV Flashlight, inspect the Coat Rack & Guestbook, shine UV on the 4 East Wall Portraits, and set the Grandfather Clock!';

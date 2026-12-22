@@ -14,7 +14,7 @@ import {
   resolvePlayerMovement,
   STATION_ROOMS,
 } from '../src/engine3d/stationMap.js';
-import { CAMERA_MODES, computeCameraPose } from '../src/engine3d/worldController.js';
+import { CAMERA_MODES, computeCameraPose, pickInteractableAtScreenPoint } from '../src/engine3d/worldController.js';
 import { generateHeliosMission } from '../src/rooms/space-station/generator.js';
 import { createInitialSpaceStationState } from '../src/rooms/space-station/state.js';
 
@@ -135,4 +135,40 @@ test('computeCameraPose supports first, second, and third person POVs', () => {
   const third = computeCameraPose('third', local, cam, clampCameraToRoom, 'power');
   assert.equal(third.hideLocalAvatar, false);
   assert.ok(third.eye[2] > local.z, 'Third-person camera should sit behind player looking forward');
+});
+
+test('pickInteractableAtScreenPoint selects the aimed in-range 3D interactable and ignores out-of-range items', () => {
+  const local = { x: 0, y: 0, z: 2 };
+  const proj = mat4Perspective((56 * Math.PI) / 180, 1280 / 720, 0.12, 160);
+  const view = mat4LookAt([0, 1.88, 2], [0, 1.88, -2]);
+  const viewProj = mat4Multiply(proj, view);
+
+  const interactables = [
+    { id: 'near-item', x: 0, y: 1.4, z: 0, radius: 2.0 },
+    { id: 'far-item', x: 0, y: 1.4, z: -8, radius: 2.0 },
+  ];
+
+  const ptNear = projectToScreen([0, 1.4, 0], viewProj, 1280, 720);
+  assert.ok(ptNear);
+  const picked = pickInteractableAtScreenPoint({
+    interactables,
+    local,
+    viewProj,
+    viewW: 1280,
+    viewH: 720,
+    screenX: ptNear.x,
+    screenY: ptNear.y,
+  });
+  assert.equal(picked?.id, 'near-item');
+
+  const missed = pickInteractableAtScreenPoint({
+    interactables: [interactables[1]],
+    local,
+    viewProj,
+    viewW: 1280,
+    viewH: 720,
+    screenX: ptNear.x,
+    screenY: ptNear.y,
+  });
+  assert.equal(missed, null);
 });
